@@ -1,0 +1,323 @@
+"use client";
+
+import { Clock, Coins, Crown, HandCoins, Plus, ShieldCheck, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { useMemo } from "react";
+import { Area, AreaChart, ResponsiveContainer } from "recharts";
+import { CountUp } from "@/components/amount";
+import { ActivityRow, CircleCard, VaultCard } from "@/components/cards";
+import { EmptyState } from "@/components/empty-state";
+import { useTx } from "@/components/tx-sheet";
+import { Button } from "@/components/ui/button";
+import { Card, SectionTitle } from "@/components/ui/card";
+import { CardSkeleton, Skeleton } from "@/components/ui/misc";
+import { circleActions, vaultActions } from "@/lib/actions";
+import { canPayout, useNow } from "@/lib/circle-utils";
+import { knownName } from "@/lib/config";
+import { formatCountdown, shortAddress } from "@/lib/format";
+import { CircleStatus, useAllVaults, useEvents, useMyCircles, useMyVaults } from "@/lib/queries";
+import { formatLocal } from "@/lib/rates";
+import { activityFor, savingsSeries, totalsFor } from "@/lib/savings";
+import { useApp, useMe } from "@/lib/store";
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
+const nameOf = (a: string) => knownName(a)?.name ?? shortAddress(a);
+
+export default function HomePage() {
+  const me = useMe()!;
+  const now = useNow();
+  const currency = useApp((s) => s.currency);
+  const { run, busy } = useTx();
+  const circles = useMyCircles(me.address);
+  const vaults = useMyVaults(me.address);
+  const allVaults = useAllVaults();
+  const events = useEvents();
+
+  const totals = useMemo(
+    () => totalsFor(me.address, circles.data ?? [], vaults.data ?? []),
+    [me.address, circles.data, vaults.data],
+  );
+  const ownedIds = useMemo(() => new Set((vaults.data ?? []).map((v) => v.id)), [vaults.data]);
+  const series = useMemo(
+    () => savingsSeries(me.address, events.data ?? [], ownedIds),
+    [me.address, events.data, ownedIds],
+  );
+  const vaultMap = useMemo(() => new Map((allVaults.data ?? []).map((v) => [v.id, v])), [allVaults.data]);
+  const activity = useMemo(
+    () => activityFor(me.address, events.data ?? [], vaultMap, nameOf).slice(0, 8),
+    [me.address, events.data, vaultMap],
+  );
+
+  // "Your turn" alerts
+  const alerts = useMemo(() => {
+    const list: Array<{ key: string; node: React.ReactNode }> = [];
+    for (const b of circles.data ?? []) {
+      const c = b.circle;
+      const m = b.members[me.address];
+      if (!m) continue;
+      if (c.status === CircleStatus.Forming && !m.joined) {
+        list.push({
+          key: `join-${c.id}`,
+          node: (
+            <AlertCard
+              icon={<UserPlus />}
+              badge="Invitation"
+              title={`Join ${c.name} #${c.id}`}
+              text={`Lock ${Number(c.contribution) / 1e7} USDC collateral to take your seat.`}
+              action={<Button size="sm" disabled={busy} onClick={() => run(circleActions.join(c))}>Join</Button>}
+            />
+          ),
+        });
+      }
+      if (c.status === CircleStatus.Active && m.joined && !m.paid_this_round) {
+        const left = Number(c.round_deadline) - now;
+        list.push({
+          key: `pay-${c.id}`,
+          node: (
+            <AlertCard
+              icon={<Clock />}
+              badge={left > 0 ? `Contribution due in ${formatCountdown(left)}` : "Overdue — pay now"}
+              badgeTone={left > 0 ? "lime" : "coral"}
+              title={`${c.name} #${c.id}`}
+              text={`Round ${c.round + 1} of ${c.members.length} · ${Number(c.contribution) / 1e7} USDC`}
+              action={<Button size="sm" disabled={busy} onClick={() => run(circleActions.contribute(c))}>Pay</Button>}
+            />
+          ),
+        });
+      }
+      if (c.status === CircleStatus.Active && canPayout(b, now).ok) {
+        const rec = c.members[c.round];
+        list.push({
+          key: `payout-${c.id}`,
+          node: (
+            <AlertCard
+              icon={<Crown />}
+              badge="Payout ready"
+              badgeTone="gold"
+              title={`${c.name} #${c.id}: pot is ready for ${rec === me.address ? "you" : nameOf(rec)}`}
+              text="Anyone can trigger the payout once the round is complete."
+              action={
+                <Button size="sm" variant="gold" disabled={busy} onClick={() => run(circleActions.payout(c, nameOf(rec)))}>
+                  Pay out
+                </Button>
+              }
+            />
+          ),
+        });
+      }
+      if (c.status === CircleStatus.Finished && m.joined && !m.defaulted && !m.collateral_claimed && m.collateral_left > BigInt(0)) {
+        list.push({
+          key: `claim-${c.id}`,
+          node: (
+            <AlertCard
+              icon={<Coins />}
+              badge="Circle complete"
+              badgeTone="gold"
+              title={`Claim your collateral from ${c.name} #${c.id}`}
+              text="You never missed a payment. 💚"
+              action={<Button size="sm" disabled={busy} onClick={() => run(circleActions.claim(c, m.collateral_left))}>Claim</Button>}
+            />
+          ),
+        });
+      }
+    }
+    for (const v of allVaults.data ?? []) {
+      if (v.guardians.includes(me.address) && v.emergency_requested && !v.emergency_approved && !v.approvals.includes(me.address)) {
+        list.push({
+          key: `guard-${v.id}`,
+          node: (
+            <AlertCard
+              icon={<ShieldCheck />}
+              badge="Guardian request"
+              badgeTone="amber"
+              title={`${nameOf(v.owner)} asks to unlock ${v.icon} ${v.name} #${v.id}`}
+              text={v.emergency_reason ? `“${v.emergency_reason}” · ${v.approvals.length}/${v.threshold} approved` : `${v.approvals.length}/${v.threshold} approved`}
+              action={<Button size="sm" disabled={busy} onClick={() => run(vaultActions.approve(v))}>Approve</Button>}
+            />
+          ),
+        });
+      }
+    }
+    return list;
+  }, [circles.data, allVaults.data, me.address, now, busy, run]);
+
+  const loading = circles.isLoading || vaults.isLoading;
+  const hasStuff = (circles.data?.length ?? 0) + (vaults.data?.length ?? 0) > 0;
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <p className="text-ink-2">{greeting()},</p>
+        <h1 className="text-h1 font-bold text-heading">
+          {me.name} <span aria-hidden>{me.flag}</span>
+        </h1>
+        <p className="text-small text-muted">{me.city}</p>
+      </header>
+
+      <section className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="relative overflow-hidden rounded-[20px] bg-gradient-to-br from-jade-600 to-jade-700 p-6 text-white shadow-card">
+          <div className="dots-map absolute inset-0 opacity-40" aria-hidden />
+          <div className="relative">
+            <p className="label-micro text-white/75">Total saved</p>
+            {loading ? (
+              <Skeleton className="mt-2 h-12 w-48 !bg-white/20 !bg-none" />
+            ) : (
+              <p className="mt-1 flex items-baseline gap-2">
+                <CountUp value={totals.totalSaved} className="text-display font-bold" />
+                <span className="text-body font-semibold text-white/70">USDC</span>
+              </p>
+            )}
+            {currency !== "USD" && (
+              <p className="num text-small text-white/70">
+                ≈ {formatLocal(totals.totalSaved, currency)} <span className="font-sans text-[11px]">demo rate</span>
+              </p>
+            )}
+            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-small text-white/85">
+              <span>
+                In vaults <span className="num font-semibold text-white">{totals.vaultBalance.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
+              </span>
+              <span>
+                Paid into circles <span className="num font-semibold text-white">{totals.circleContributed.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
+              </span>
+            </div>
+            <div className="mt-4 h-16" aria-label="Savings over time">
+              {series.length > 1 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={series} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
+                    <defs>
+                      <linearGradient id="spark" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#C6F36B" stopOpacity={0.55} />
+                        <stop offset="100%" stopColor="#C6F36B" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <Area type="monotone" dataKey="value" stroke="#C6F36B" strokeWidth={2} fill="url(#spark)" isAnimationActive={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <p className="pt-5 text-small text-white/60">Your savings chart appears after your first deposits.</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <SectionTitle>Your turn</SectionTitle>
+          <div className="space-y-3">
+            {loading ? (
+              <>
+                <Skeleton className="h-20" />
+                <Skeleton className="h-20" />
+              </>
+            ) : alerts.length ? (
+              alerts.slice(0, 4).map((a) => <div key={a.key}>{a.node}</div>)
+            ) : (
+              <Card className="flex items-center gap-3 p-5">
+                <span className="flex size-10 items-center justify-center rounded-full bg-primary-soft text-primary">
+                  <HandCoins className="size-5" />
+                </span>
+                <p className="text-ink-2">You&apos;re all caught up. Nothing due right now.</p>
+              </Card>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {!loading && !hasStuff ? (
+        <EmptyState
+          art="circle"
+          title="Start your first circle"
+          text="Save with friends and family — or lock money toward a goal. The contract keeps everyone honest."
+          action={
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button asChild>
+                <Link href="/circles/new">
+                  <Plus /> New circle
+                </Link>
+              </Button>
+              <Button variant="secondary" asChild>
+                <Link href="/vaults/new">New goal vault</Link>
+              </Button>
+            </div>
+          }
+        />
+      ) : (
+        <section>
+          <SectionTitle action={<Link href="/circles" className="text-small font-semibold text-primary hover:underline">See all</Link>}>
+            Circles & vaults
+          </SectionTitle>
+          <div className="no-scrollbar -mx-4 flex gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6">
+            {loading
+              ? [0, 1, 2].map((i) => <CardSkeleton key={i} className="w-[240px] shrink-0" />)
+              : [
+                  ...(circles.data ?? []).filter((b) => b.circle.status !== CircleStatus.Finished).map((b) => (
+                    <CircleCard key={`c${b.circle.id}`} b={b} now={now} mini />
+                  )),
+                  ...(vaults.data ?? []).map((v) => <VaultCard key={`v${v.id}`} v={v} now={now} mini />),
+                ]}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <SectionTitle>Recent activity</SectionTitle>
+        <Card className="py-2">
+          {events.isLoading ? (
+            <div className="space-y-3 py-3">
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+              <Skeleton className="h-10" />
+            </div>
+          ) : activity.length ? (
+            <ul className="divide-y divide-line">
+              {activity.map((a) => (
+                <ActivityRow key={a.id} a={a} now={now} />
+              ))}
+            </ul>
+          ) : (
+            <p className="py-6 text-center text-ink-2">No activity yet. Your deposits and payouts will show up here.</p>
+          )}
+        </Card>
+      </section>
+    </div>
+  );
+}
+
+function AlertCard({
+  icon,
+  badge,
+  badgeTone = "lime",
+  title,
+  text,
+  action,
+}: {
+  icon: React.ReactNode;
+  badge: string;
+  badgeTone?: "lime" | "gold" | "coral" | "amber";
+  title: string;
+  text: string;
+  action: React.ReactNode;
+}) {
+  const tone = {
+    lime: "bg-lime-300 text-jade-900",
+    gold: "bg-gold-400 text-jade-950",
+    coral: "bg-coral-500 text-white",
+    amber: "bg-amber-500 text-jade-950",
+  }[badgeTone];
+  return (
+    <Card className="flex items-center gap-3 p-4">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary [&_svg]:size-5">
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <span className={`num inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>{badge}</span>
+        <p className="mt-1 truncate font-semibold text-ink">{title}</p>
+        <p className="truncate text-small text-muted">{text}</p>
+      </div>
+      {action}
+    </Card>
+  );
+}

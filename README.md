@@ -1,1 +1,426 @@
 # StackUp
+
+**Save together. Across borders. No trust required.**
+
+StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
+
+- **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically.
+- **Goal vaults.** You lock savings until a date. Family anywhere can top the vault up with a memo. Leaving early costs a penalty, which goes to a charity address. Guardians can approve a penalty-free emergency release.
+- **Proof of Savings.** Every vault and member gets a public certificate, built only from on-chain state and events. There is no database.
+- **Spend.** Scan a QR Ph or VietQR code and pay in pesos or đồng straight from your USDC, through the Gaian adapter (mock mode by default).
+
+> ⚠️ This is a testnet demo and uses no real money. The persona signing route refuses to run on any network except testnet.
+
+---
+
+## Contents
+
+- [Architecture](#architecture)
+- [Prerequisites](#prerequisites)
+- [Quick start](#quick-start)
+- [Environment variables](#environment-variables)
+- [Contracts](#contracts)
+- [The web app](#the-web-app)
+- [Gaian adapter](#gaian-adapter)
+- [Design system — StackUp Green](#design-system--stackup-green)
+- [Screenshots](#screenshots)
+- [3-minute demo script](#3-minute-demo-script)
+- [Security notes](#security-notes)
+- [Windows notes](#windows-notes)
+- [Troubleshooting](#troubleshooting)
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser["Browser (Next.js client)"]
+    UI["Screens<br/>Home · Circles · Vaults · Send · Spend · Proof"]
+    Kit["Stellar Wallets Kit<br/>(Freighter, xBull, …)"]
+    Bind["Generated TS bindings<br/>lib/bindings/{circle,vault}"]
+  end
+
+  subgraph Server["Next.js route handlers (server only)"]
+    Sign["/api/demo/sign<br/>persona keys from .env.local<br/>testnet-only guard"]
+    Faucet["/api/demo/faucet<br/>mint test USDC"]
+    Gaian["/api/gaian/*<br/>quote · orders · confirm"]
+  end
+
+  subgraph Stellar["Stellar testnet"]
+    RPC["Soroban RPC<br/>simulate · send · getEvents"]
+    Circle["stackup-circle<br/>(Soroban)"]
+    Vault["stackup-vault<br/>(Soroban)"]
+    USDC["Test USDC<br/>(Stellar Asset Contract)"]
+  end
+
+  GaianAPI["Gaian API<br/>(live mode)"]
+  Mock["Mock adapter<br/>(GAIAN_MODE=mock)"]
+
+  UI --> Bind -->|build + simulate tx| RPC
+  UI -->|persona: XDR| Sign -->|signed XDR| UI
+  UI -->|wallet: XDR| Kit -->|signed XDR| UI
+  UI -->|send signed tx| RPC
+  RPC --> Circle & Vault
+  Circle & Vault -->|token::Client transfer| USDC
+  UI -->|Proof pages: state + events| RPC
+  UI --> Gaian
+  Gaian --> GaianAPI
+  Gaian --> Mock
+  Gaian -->|verify payment tx| RPC
+```
+
+**How a transaction flows:**
+
+1. The browser builds the transaction from the generated bindings and simulates it.
+2. It is signed in one of two ways:
+   - by the connected wallet, or
+   - in demo persona mode, by `/api/demo/sign`. The browser sends the XDR plus a persona name, and the server signs with a key it holds.
+3. The browser submits the signed transaction and polls until it confirms.
+
+Raw XDR and stack traces never reach the user. Every error goes through `lib/errors.ts` and comes out as a plain-language message.
+
+**Where history comes from:**
+
+- The contracts emit typed `#[contractevent]`s on every state change.
+- The Activity feeds, savings chart and Proof pages read those events with `getEvents` on the Soroban RPC.
+- The RPC node keeps roughly 7 days of events and only scans a limited ledger range per request. `lib/events.ts` therefore queries in parallel 8,000-ledger windows, starting from `NEXT_PUBLIC_START_LEDGER` (written by `setup.sh` at deploy time).
+- Balances, members, deposits and payouts are read straight from contract storage, so they never expire.
+
+**Repository layout:**
+
+```
+contracts/
+  circle/   stackup-circle — savings circles (src/lib.rs, src/test.rs)
+  vault/    stackup-vault  — goal vaults   (src/lib.rs, src/test.rs)
+scripts/
+  _common.sh       shared helpers (testnet-only guard)
+  setup.sh         identities → build → deploy → USDC → bindings → web/.env.local
+  seed-demo.sh     the "Barkada Circle" + "Alice's Tuition" demo data
+  fix-bindings.mjs strips .js import suffixes from generated bindings
+web/
+  app/(marketing)  landing page
+  app/(app)        home, circles, vaults, send, spend, proof
+  app/api          demo signer, faucet, Gaian route handlers
+  components/      UI kit, circle ring, tx sheet, certificate, …
+  lib/             stellar, events, queries, actions, gaian, bindings, …
+```
+
+---
+
+## Prerequisites
+
+| Tool | Version used | Install |
+|---|---|---|
+| Rust | 1.100+ with the `wasm32v1-none` target | `rustup target add wasm32v1-none` |
+| Stellar CLI | 30.x | <https://developers.stellar.org/docs/tools/cli/install-cli> |
+| Node.js | 20+ (npm 10+) | <https://nodejs.org> |
+| bash + curl | any | macOS/Linux built-in; Git Bash on Windows |
+
+---
+
+## Quick start
+
+```bash
+# 1. Contracts: unit tests (11 tests)
+cd contracts && cargo test && cd ..
+
+# 2. Testnet: identities, deploy, test USDC, bindings, web/.env.local
+./scripts/setup.sh
+
+# 3. Demo data (run this right before you present: see the demo script)
+./scripts/seed-demo.sh
+
+# 4. Web app
+cd web
+npm run dev            # http://localhost:3000
+# or: npm run build && npm start
+```
+
+**`setup.sh`** is idempotent. Run it again and it reuses the deployed contracts and the USDC asset, and tops every persona back up to 10,000 USDC.
+
+- `REDEPLOY=1 ./scripts/setup.sh` deploys fresh contracts.
+- These Stellar CLI identities are created on first run:
+  - `admin`, the USDC issuer
+  - the four personas: `alice`, `bob`, `carol`, `dave`
+  - `charity`, which receives early-withdrawal penalties
+  - `gaian-settlement`, which receives Spend payments in mock mode
+
+  All of them are funded through Friendbot.
+
+**`seed-demo.sh`** creates a new circle and vault every time it runs. Tune its timing with:
+
+- `CIRCLE_PERIOD_SECS`: round length, default `60`.
+- `VAULT_LOCK_SECS`: time until the vault unlocks, default `180`.
+
+**Checks:**
+
+```bash
+cd contracts && cargo test                     # 11 passed
+cd web && npm run lint && npm run build        # 0 errors
+```
+
+---
+
+## Environment variables
+
+`setup.sh` writes `web/.env.local`. You only need to edit it for Gaian live mode.
+
+| Variable | Exposed to browser | Purpose |
+|---|---|---|
+| `NEXT_PUBLIC_NETWORK`, `NEXT_PUBLIC_NETWORK_PASSPHRASE` | yes | Always testnet |
+| `NEXT_PUBLIC_RPC_URL`, `NEXT_PUBLIC_HORIZON_URL` | yes | Soroban RPC and Horizon endpoints |
+| `NEXT_PUBLIC_CIRCLE_CONTRACT_ID`, `NEXT_PUBLIC_VAULT_CONTRACT_ID` | yes | Deployed contracts |
+| `NEXT_PUBLIC_TOKEN_CONTRACT_ID`, `NEXT_PUBLIC_TOKEN_CODE`, `NEXT_PUBLIC_TOKEN_ISSUER` | yes | Test USDC (SAC) |
+| `NEXT_PUBLIC_START_LEDGER` | yes | First ledger to scan for events (`0` = the RPC's whole retention window) |
+| `NEXT_PUBLIC_CHARITY_ADDRESS`, `NEXT_PUBLIC_GAIAN_SETTLEMENT_ADDRESS` | yes | Penalty recipient and mock-mode settlement |
+| `NEXT_PUBLIC_PERSONA_{ADMIN,ALICE,BOB,CAROL,DAVE}` | yes | Public addresses only |
+| `DEMO_SECRET_{ADMIN,ALICE,BOB,CAROL,DAVE}` | **no** | Persona secret keys, read only by `/api/demo/*` |
+| `GAIAN_MODE` | **no** | `mock` (default) or `live` |
+| `GAIAN_API_KEY`, `GAIAN_API_SECRET`, `GAIAN_BASE_URL` | **no** | Live-mode credentials |
+| `GAIAN_PATH_QUOTE`, `GAIAN_PATH_ORDERS` | **no** | Live-mode endpoint paths (defaults `/v2/quotes`, `/v2/orders`) |
+
+`.env.local` is gitignored. Never commit it.
+
+---
+
+## Contracts
+
+The shared rules for both contracts:
+
+- **Authorization:** every user action calls `require_auth()`.
+- **Validation and errors:** inputs are validated, and failures are typed `#[contracterror]` codes.
+- **Storage:**
+  - Records live in persistent `DataKey` storage. Each touch extends the TTL to 60 days (threshold: 30 days).
+  - Counters live in instance storage.
+- **Money:** amounts are `i128` in 7-decimal stroops, with no floating point. Transfers go through `token::Client`.
+- **Events:** every state change emits a `#[contractevent]`.
+
+### `stackup-circle`
+
+| Function | Auth | What it does |
+|---|---|---|
+| `create_circle(creator, token, name, contribution, period_secs, members) -> u32` | creator | Creates a *Forming* circle. The creator must be in `members` (2–12, unique). Requires `contribution > 0`, `period_secs ≥ 30` and `name` of 1–48 chars. The member order is the payout order. |
+| `join(circle_id, member)` | member | Locks collateral equal to **one contribution**. Once everyone has joined, the circle becomes *Active* and round 1's deadline starts. |
+| `contribute(circle_id, member)` | member | Pays this round's contribution into the pot. It is *on time* if made before the deadline, otherwise *late*. Late payments are still accepted until payout. |
+| `payout(circle_id)` | anyone | Allowed once everyone has paid, or after the deadline. Anyone who hasn't paid is covered from their collateral and marked **defaulted**. The pot goes to this round's recipient. After the last round the circle is *Finished*. |
+| `claim_collateral(circle_id, member)` | member | After *Finished*, returns any collateral that wasn't used. |
+| `get_circle`, `get_member`, `get_payouts`, `circles_of`, `circle_count` | — | Views. |
+
+**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`.
+
+**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim.
+
+### `stackup-vault`
+
+| Function | Auth | What it does |
+|---|---|---|
+| `create_vault(owner, token, name, icon, target, unlock_time, guardians, threshold, penalty_bps, penalty_to) -> u32` | owner | Requires a future `unlock_time`. Up to 5 unique guardians, none of them the owner. `1 ≤ threshold ≤ guardians` when there are guardians. `penalty_bps ≤ 5000`. |
+| `deposit(vault_id, from, amount, memo)` | from | **Anyone** can deposit. The memo is 64 chars or fewer and is stored on-chain with the depositor and the time. |
+| `withdraw(vault_id, amount)` | owner | Only after `unlock_time`. |
+| `early_withdraw(vault_id, amount) -> penalty` | owner | Before unlock, `penalty_bps` of the amount goes to `penalty_to`. The penalty is 0 if the vault is unlocked or an emergency has been approved. |
+| `request_emergency(vault_id, reason)` | owner | Asks the guardians for a penalty-free release (reason ≤ 120 chars). |
+| `approve_emergency(vault_id, guardian)` / `revoke_emergency(vault_id, guardian)` | guardian | Once approvals reach `threshold`, the emergency is approved. |
+| `get_vault`, `get_deposits(vault_id, start, limit)`, `vaults_of`, `vaults_funded_by`, `vault_count` | — | Views. |
+
+**Events:** `vault_created`, `deposited`, `withdrawn`, `early_withdrawn`, `emergency_requested`, `emergency_approved`, `emergency_revoked`.
+
+**Errors:** `1` VaultNotFound · `2` InvalidAmount · `3` InvalidUnlockTime · `4` InvalidPenalty · `5` InvalidGuardians · `6` InvalidThreshold · `7` InvalidName · `8` MemoTooLong · `9` InsufficientBalance · `10` VaultLocked · `11` NotGuardian · `12` AlreadyApproved · `13` NotApproved · `14` EmergencyAlreadyApproved · `15` NoGuardians · `16` ReasonTooLong.
+
+### Tests
+
+| # | Test | Contract |
+|---|---|---|
+| 1 | Full circle, no defaults: every member receives the pot once and all collateral is returned | circle |
+| 2 | A missed payment is covered from collateral; the member is marked defaulted | circle |
+| 3 | A contribution after the deadline counts as late | circle |
+| 4 | Payout before the deadline requires everyone to have paid | circle |
+| 5 | Deposits from several people, then a withdrawal after unlock | vault |
+| 6 | Early withdrawal pays the penalty to the charity address | vault |
+| 7 | Guardian 2-of-3 approval unlocks a penalty-free withdrawal; revoke works | vault |
+| + | Invalid inputs and typed errors; actions fail without the right signer | both |
+
+---
+
+## The web app
+
+The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, Tailwind v4, Framer Motion, React Query and Zustand.
+
+| Route | Screen |
+|---|---|
+| `/` | Landing: the pitch, how it works, remittances that save |
+| `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity |
+| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim |
+| `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring, memo wall, withdraw / early withdraw / emergency |
+| `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency |
+| `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC, track the order |
+| `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print |
+
+**Personas.** Use the switcher at the top right:
+
+| Persona | Location | Role |
+|---|---|---|
+| Alice | Manila 🇵🇭 | Vault owner and circle member |
+| Bob | Zurich 🇨🇭 | Circle member and vault guardian |
+| Carol | Ho Chi Minh City 🇻🇳 | Circle member and vault guardian |
+| Dave | Dubai 🇦🇪 | Circle member and vault guardian |
+| Admin | — | USDC issuer |
+
+Choose **Connect wallet** to use your own testnet wallet through Stellar Wallets Kit. **Get 1,000 test USDC** adds the trustline and mints test funds.
+
+**Every transaction opens the transaction sheet.** It moves through *Preparing → Sign → Sending to Stellar → Confirmed* and links to the transaction on stellar.expert. On error it shows a friendly message and a **Try again** button.
+
+**Other features:**
+
+- Light and dark themes.
+- Layouts from 375px phones (bottom tab bar) up to desktop (sidebar).
+- Respects `prefers-reduced-motion`.
+
+---
+
+## Gaian adapter
+
+The browser calls only `/api/gaian/*`. The key never leaves the server (`lib/gaian-server.ts` is `server-only`).
+
+| Function | Route | Notes |
+|---|---|---|
+| `getQuote({ qr, fiatAmount })` | `POST /api/gaian/quote` | Parses the EMVCo QR (QR Ph / VietQR) and returns the USDC amount, fee and rate. The quote is valid for 30 s. |
+| `placeOrder({ quoteId, payer })` | `POST /api/gaian/orders` | Returns the order, the settlement address and the exact USDC amount. |
+| *(user pays on-chain)* | `POST /api/gaian/orders/[id]/confirm` | The server checks the transaction hash on the Soroban RPC before accepting it. |
+| `getOrder(id)` | `GET /api/gaian/orders/[id]` | `pending → processing → completed` |
+
+**`GAIAN_MODE=mock` (default).** A realistic simulation with no external calls:
+
+- Three sample merchant QRs: two QR Ph and one VietQR.
+- Demo rates of ₱58.40 and ₫25,350 per USD.
+- Fees of ₱15 / ₫5,000.
+- Settlement to the `gaian-settlement` testnet account.
+- Orders complete about 4 s after the on-chain payment is confirmed.
+
+The UI labels this mode clearly.
+
+**`GAIAN_MODE=live`.** Sends real HTTP calls through the server routes, with these headers:
+
+- `x-api-key`: the API key.
+- `x-timestamp`: the request time.
+- `x-signature`: an HMAC-SHA256 over `timestamp + method + path + body`, keyed with `GAIAN_API_SECRET`. It is sent only when that secret is set.
+
+⚠️ Gaian's public API reference was not available while this was built. The endpoint paths and request/response shapes are best-effort assumptions. Check them against your Gaian credentials and docs, then adjust `GAIAN_PATH_QUOTE`, `GAIAN_PATH_ORDERS` or the mapping functions in `lib/gaian-server.ts`.
+
+---
+
+## Design system — StackUp Green
+
+The type is Plus Jakarta Sans for UI text and Geist Mono for numbers, addresses and hashes. Radii are 20px for cards and 12px for controls. Shadows are green-tinted.
+
+| Token | Hex | Use |
+|---|---|---|
+| `jade-50` | `#ecf8f2` | Tinted surfaces |
+| `jade-100` | `#d3f0e1` | Chips, hover |
+| `jade-200` | `#a8e0c4` | Borders on tint |
+| `jade-300` | `#6fc9a0` | Dark-mode accents |
+| `jade-400` | `#3daf7e` | Dark-mode primary |
+| `jade-500` | `#169467` | Brand |
+| `jade-600` | `#0e7c5a` | Primary buttons (light) |
+| `jade-700` | `#0a6449` | Pressed, links |
+| `jade-800` | `#084c38` | Hero gradient |
+| `jade-900` | `#06382a` | Hero gradient |
+| `jade-950` | `#03211a` | Dark background |
+| `lime-300` | `#c6f36b` | Highlights, "your turn" |
+| `gold-400` / `gold-600` | `#f5b83d` / `#a86f00` | Payouts, achievements |
+| `sky-500` / `sky-700` | `#2f9bd6` / `#1d6f9e` | Info, cross-border |
+| `coral-500` / `coral-700` | `#e5534b` / `#b8322b` | Errors, defaults |
+| `amber-500` / `amber-700` | `#e8961e` / `#9a5f05` | Late, warnings |
+| `n-50` … `n-900` | `#fafcfb` … `#0f1a15` | Green-tinted neutrals |
+| `paper` | `#fffdf7` | Certificate paper |
+
+All tokens are CSS variables in `web/app/globals.css`, with light and dark values, exposed to Tailwind through `@theme inline`.
+
+Country flags (🇵🇭 🇨🇭 🇻🇳 🇦🇪) use a self-hosted flag-only font, `web/public/fonts/TwemojiCountryFlags.woff2`, so they render on Windows too, which has no flag emoji. It comes from [country-flag-emoji-polyfill](https://github.com/talkjs/country-flag-emoji-polyfill) (MIT). The flag art is from [Twemoji](https://github.com/twitter/twemoji), © Twitter, licensed CC-BY 4.0. Its `unicode-range` covers only flag code points, so no other text is affected.
+
+---
+
+## Screenshots
+
+No screenshots are committed yet. Capture these after running `seed-demo.sh`, in both light and dark mode and at 375px and desktop widths, and save them to `docs/screenshots/`:
+
+| Screen | Route | Persona |
+|---|---|---|
+| Landing | `/` | — |
+| Home dashboard | `/home` | Alice |
+| Circle ring with countdown | `/circles/<id>` | Alice |
+| Vault with memo wall | `/vaults/<id>` | Alice |
+| Send with memo | `/send/<id>` | Bob |
+| Spend: scan → quote → paid | `/spend` | Alice |
+| Proof of Savings certificate | `/proof/vault/<id>` | — |
+
+---
+
+## 3-minute demo script
+
+**Before you present:** seeding takes about a minute. The round-1 countdown starts when the last member joins, near the end of the seed. Use timers that run out mid-demo:
+
+```bash
+CIRCLE_PERIOD_SECS=90 VAULT_LOCK_SECS=240 ./scripts/seed-demo.sh   # then start presenting right away
+```
+
+- Rounds then end about 1:10 into the talk.
+- The vault unlocks shortly after the 3-minute mark.
+
+The defaults are 60 s rounds and a 180 s unlock, which suit a quick rehearsal. Alice or Bob paying after the countdown still works; the payment is just recorded as *late*. The seed prints the new circle and vault IDs.
+
+The seeded "Barkada Circle" has all four members joined, and **only Dave has already paid round 1**. That leaves Alice, Bob and Carol to pay on stage, and lets you show a default.
+
+| Time | Persona | Action | What to say |
+|---|---|---|---|
+| 0:00 | — | Landing page | "Paluwagan, tontine, hui: billions of people save in circles, but they rely on trust and break across borders. StackUp puts the circle in a smart contract." |
+| 0:20 | Alice 🇵🇭 | **Home** | Total saved in PHP, savings chart, the circle and the vault. |
+| 0:35 | Alice | **Barkada Circle**, then **Contribute** | Transaction sheet: Preparing → Sign → Sending → Confirmed. Alice's seat on the ring turns green. "Dave in Dubai already paid." |
+| 0:55 | Bob 🇨🇭 | Switch persona, then **Contribute** | "Bob pays from Zurich. Same USDC, no FX desk." Carol doesn't pay. |
+| 1:10 | anyone | After the countdown, **Pay out** | Alice receives the pot (confetti). Carol's seat shows *Defaulted, covered by collateral*. "Nobody had to chase Carol; her collateral covered it." |
+| 1:35 | Bob | **Send** → Alice's Tuition, 50 USDC, memo "Para sa libro 📚" | The memo appears on Alice's memo wall. |
+| 1:55 | Alice | **Vault** → **Withdraw early** | The penalty preview shows 10% going to charity. Cancel, or show it. |
+| 2:10 | Alice → Bob/Carol | **Request emergency**, then two guardians **Approve** | "Two of three guardians approve, and Alice can withdraw penalty-free." Optional. |
+| 2:25 | Alice | **Spend** → sample QR Ph (sari-sari store) → ₱500 | Quote, then Pay, then the order goes from processing to completed. "She paid a Manila merchant in pesos straight from USDC." |
+| 2:45 | — | **Proof** → Alice's Tuition certificate → **Show QR** | "A visa officer or landlord can verify her savings straight from the chain. No bank letter needed." |
+| 3:00 | — | — | "StackUp: save together, across borders, no trust required." |
+
+Once the vault unlocks, you can also show a normal **Withdraw** with no penalty.
+
+---
+
+## Security notes
+
+- **Persona secret keys** live only in `web/.env.local` as `DEMO_SECRET_*`, with no `NEXT_PUBLIC_` prefix. They are read only by `lib/demo-keys.ts` (`server-only`).
+- **`/api/demo/sign`** refuses to sign when any of these is true:
+  - The network passphrase isn't testnet.
+  - The persona name is unknown.
+  - The transaction's source account isn't that persona's address (403).
+- **`/api/demo/faucet`** mints only on testnet, and only when the balance is under 5,000 USDC.
+- **Gaian credentials** are read only in route handlers. In live mode they are never bundled into client code.
+- **Scripts:** `scripts/_common.sh` exits unless `NETWORK=testnet`.
+
+---
+
+## Windows notes
+
+- Run the scripts from **Git Bash**, not PowerShell. They need `bash`, `curl`, `grep` and `sed`.
+- Make sure `stellar`, `cargo` and `node` are all on Git Bash's `PATH`. For example, if the toolchain is in a custom folder:
+  ```bash
+  export RUSTUP_HOME="/d/dev-tools/rustup" CARGO_HOME="/d/dev-tools/cargo"
+  export PATH="$CARGO_HOME/bin:/d/dev-tools/stellar:$PATH"
+  ```
+- If disk space is tight, set `CARGO_TARGET_DIR` to a drive with room. A Soroban build target folder grows to about 2 GB.
+- `npm`/`npx` from Git Bash may need the Windows Node path, e.g. `export PATH="/c/Program Files/nodejs:$PATH"`.
+
+---
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "StackUp isn't configured yet" banner | Run `./scripts/setup.sh`, then restart `npm run dev`. |
+| *Round not over yet* (#13) right after the countdown hits 0 | Ledger time trails wall-clock time by a few seconds. The UI follows the ledger clock; wait a moment and press **Pay out** again. |
+| Activity or Proof history is empty | The RPC node keeps about 7 days of events. Re-run `seed-demo.sh` for fresh activity. Balances and deposits always come from contract storage. |
+| Friendbot errors in `setup.sh` | Testnet Friendbot is rate-limited. Wait a minute and re-run (the script is idempotent). |
+| Testnet was reset | `REDEPLOY=1 ./scripts/setup.sh && ./scripts/seed-demo.sh` |
