@@ -176,7 +176,7 @@ function LockCard({ v, now }: { v: VaultInfo; now: number }) {
         <LockOpen className="size-7 shrink-0" />
         <div>
           <p className="font-bold">{unlocked ? "Unlocked" : "Unlocked by guardians"}</p>
-          <p className="text-small">{unlocked ? `Since ${formatDate(v.unlock_time, true)}` : "Penalty-free withdrawal approved."}</p>
+          <p className="text-small">{unlocked ? `Since ${formatDate(v.unlock_time, true)}` : "One penalty-free withdrawal approved."}</p>
         </div>
       </div>
     );
@@ -218,7 +218,7 @@ function WithdrawPanel({ v, open, unlocked }: { v: VaultInfo; open: boolean; unl
       >
         <HandCoins /> Withdraw
       </Button>
-      <Sheet open={sheet} onOpenChange={setSheet} title={open ? "Withdraw savings" : "This vault is still locked"} description={open ? "No penalty — enjoy it!" : "Choose how you'd like to continue."}>
+      <Sheet open={sheet} onOpenChange={setSheet} title={open ? "Withdraw savings" : "This vault is still locked"} description={open ? (unlocked ? "No penalty — enjoy it!" : "No penalty. Guardian approval covers one withdrawal, so take what you need now.") : "Choose how you'd like to continue."}>
         <Field label="Amount" htmlFor="w-amt" error={amount && !valid ? `Enter up to ${formatUnits(v.balance)} USDC.` : null}>
           <div className="relative">
             <Input id="w-amt" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="num pr-16" invalid={!!amount && !valid} />
@@ -343,10 +343,13 @@ function GuardianPanel({ v }: { v: VaultInfo }) {
       )}
       {v.emergency_approved && (
         <p className="mt-4 flex items-center gap-2 rounded-[12px] bg-lime-300 p-3 text-small font-semibold text-jade-900">
-          <LockOpen className="size-4" /> Threshold reached — penalty-free withdrawal is open.
+          <LockOpen className="size-4" /> Threshold reached — one penalty-free withdrawal is open.
         </p>
       )}
-      {isGuardian && !v.emergency_approved && (
+      {isGuardian && !v.emergency_requested && !v.emergency_approved && (
+        <p className="mt-4 text-small text-muted">No emergency requested. You can approve once {nameOf(v.owner)} asks.</p>
+      )}
+      {isGuardian && v.emergency_requested && !v.emergency_approved && (
         <div className="mt-4 flex gap-2">
           {approved ? (
             <Button variant="secondary" className="w-full" loading={busy} onClick={() => run(vaultActions.revoke(v))}>

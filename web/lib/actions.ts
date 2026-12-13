@@ -113,7 +113,9 @@ export const vaultActions = {
       amount: { units: amount, tone: "gold", caption: "You receive" },
       action: (h) => h.send(() => vaultClient(h.address).withdraw({ vault_id: v.id, amount })),
       successTitle: "Withdrawn",
-      successText: emergency ? "Your guardians made this penalty-free. 💚" : "Congratulations on reaching your unlock date!",
+      successText: emergency
+        ? "Your guardians made this penalty-free. 💚 That approval is now used — ask again if you need another."
+        : "Congratulations on reaching your unlock date!",
     };
   },
 

@@ -196,8 +196,104 @@ fn guardian_emergency_two_of_three() {
     ctx.client.withdraw(&id, &(200 * UNIT));
     assert_eq!(ctx.token.balance(&ctx.owner), 900 * UNIT);
     assert_eq!(ctx.token.balance(&ctx.charity), 0);
+
+    // The approval was used up by that withdrawal: the vault is locked again.
+    let v = ctx.client.get_vault(&id);
+    assert!(!v.emergency_approved);
+    assert!(!v.emergency_requested);
+    assert_eq!(v.emergency_reason, s(&ctx.env, ""));
+    assert_eq!(v.approvals.len(), 0);
+    assert_eq!(
+        ctx.client.try_withdraw(&id, &(100 * UNIT)),
+        Err(Ok(ve(VaultError::VaultLocked)))
+    );
+    assert_eq!(ctx.client.early_withdraw(&id, &(100 * UNIT)), 10 * UNIT);
+    assert_eq!(ctx.token.balance(&ctx.owner), 990 * UNIT);
+    assert_eq!(ctx.token.balance(&ctx.charity), 10 * UNIT);
+}
+
+#[test]
+fn approve_requires_emergency_request() {
+    let ctx = setup();
+    let id = create(&ctx);
+    let g = &ctx.guardians;
+    ctx.client
+        .deposit(&id, &ctx.owner, &(300 * UNIT), &s(&ctx.env, ""));
+
+    // Guardians can't unlock a vault the owner never asked to unlock.
+    assert_eq!(
+        ctx.client.try_approve_emergency(&id, &g[0]),
+        Err(Ok(ve(VaultError::EmergencyNotRequested)))
+    );
+    let v = ctx.client.get_vault(&id);
+    assert_eq!(v.approvals.len(), 0);
+    assert!(!v.emergency_approved);
+
+    // Once requested, approval works.
+    ctx.client.request_emergency(&id, &s(&ctx.env, "Rent"));
+    ctx.client.approve_emergency(&id, &g[0]);
+    assert_eq!(ctx.client.get_vault(&id).approvals.len(), 1);
+}
+
+#[test]
+fn emergency_covers_one_early_withdraw() {
+    let ctx = setup();
+    let id = create(&ctx);
+    let g = &ctx.guardians;
+    let env = &ctx.env;
+    ctx.client.deposit(&id, &ctx.owner, &(300 * UNIT), &s(env, ""));
+
+    ctx.client.request_emergency(&id, &s(env, "Hospital bill"));
+    ctx.client.approve_emergency(&id, &g[0]);
+    ctx.client.approve_emergency(&id, &g[1]);
+    assert!(ctx.client.get_vault(&id).emergency_approved);
+
+    // First early withdrawal uses the approval: no penalty.
     assert_eq!(ctx.client.early_withdraw(&id, &(100 * UNIT)), 0);
-    assert_eq!(ctx.token.balance(&ctx.owner), 1_000 * UNIT);
+    assert_eq!(ctx.token.balance(&ctx.owner), 800 * UNIT);
+    let v = ctx.client.get_vault(&id);
+    assert!(!v.emergency_approved);
+    assert!(!v.emergency_requested);
+    assert_eq!(v.emergency_reason, s(env, ""));
+    assert_eq!(v.approvals.len(), 0);
+    assert_eq!(v.total_penalties, 0);
+
+    // Second one pays the penalty again, and old approvals can't be replayed.
+    assert_eq!(ctx.client.early_withdraw(&id, &(100 * UNIT)), 10 * UNIT);
+    assert_eq!(ctx.token.balance(&ctx.charity), 10 * UNIT);
+    assert_eq!(
+        ctx.client.try_approve_emergency(&id, &g[2]),
+        Err(Ok(ve(VaultError::EmergencyNotRequested)))
+    );
+
+    // A fresh request needs fresh approvals, and then works once more.
+    ctx.client.request_emergency(&id, &s(env, "Second emergency"));
+    ctx.client.approve_emergency(&id, &g[0]);
+    assert!(!ctx.client.get_vault(&id).emergency_approved);
+    ctx.client.approve_emergency(&id, &g[2]);
+    ctx.client.withdraw(&id, &(50 * UNIT));
+    assert!(!ctx.client.get_vault(&id).emergency_approved);
+    assert_eq!(ctx.client.get_vault(&id).balance, 50 * UNIT);
+}
+
+#[test]
+fn withdraw_after_unlock_keeps_emergency_state() {
+    let ctx = setup();
+    let id = create(&ctx);
+    let g = &ctx.guardians;
+    ctx.client
+        .deposit(&id, &ctx.owner, &(300 * UNIT), &s(&ctx.env, ""));
+    ctx.client.request_emergency(&id, &s(&ctx.env, "Hospital bill"));
+    ctx.client.approve_emergency(&id, &g[0]);
+    ctx.client.approve_emergency(&id, &g[1]);
+
+    // After unlock the withdrawal is free anyway, so it doesn't count as using the emergency.
+    ctx.env.ledger().set_timestamp(NOW + LOCK);
+    ctx.client.withdraw(&id, &(100 * UNIT));
+    assert_eq!(ctx.client.early_withdraw(&id, &(100 * UNIT)), 0);
+    let v = ctx.client.get_vault(&id);
+    assert!(v.emergency_approved);
+    assert_eq!(v.approvals.len(), 2);
 }
 
 #[test]
