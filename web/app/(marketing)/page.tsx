@@ -1,80 +1,134 @@
-"use client";
-
-import { motion } from "framer-motion";
-import { ArrowRight, BadgeCheck, Globe, Lock, ShieldCheck, Users, Wallet } from "lucide-react";
+import {
+  ArrowRight,
+  BadgeCheck,
+  Check,
+  Coins,
+  Globe,
+  HandCoins,
+  KeyRound,
+  Lock,
+  ScanLine,
+  ShieldCheck,
+  Timer,
+  UserX,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { CircleRing, type Seat } from "@/components/circle-ring";
-import { TestnetBanner } from "@/components/app-shell";
-import { Logo } from "@/components/logo";
-import { ThemeToggle } from "@/components/persona-switcher";
-import { Button } from "@/components/ui/button";
-import { PERSONAS } from "@/lib/config";
-import { useApp } from "@/lib/store";
-import { connectWallet } from "@/lib/wallet";
+import { CircleCalculator } from "@/components/site/calculator";
+import { ConnectWalletButton, TryDemoButton } from "@/components/site/cta";
+import { Faq, type FaqItem } from "@/components/site/faq";
+import { LiveStats } from "@/components/site/live-stats";
+import { CirclePreview, ProofPreview, SpendPreview, VaultPreview } from "@/components/site/previews";
+import { Reveal } from "@/components/site/reveal";
+import { Container, SectionHeading } from "@/components/site/section";
+import { cn } from "@/lib/utils";
 
-const PREVIEW = ["Alice", "Bob", "Carol", "Dave", "Eve", "Fay"];
-const UNIT = BigInt(10_000_000);
+const HIGHLIGHTS = [
+  { icon: Timer, text: "Settles in ~5 seconds" },
+  { icon: Coins, text: "Fees under a cent" },
+  { icon: KeyRound, text: "No admin can touch funds" },
+  { icon: Globe, text: "Members in any country" },
+];
 
-function HeroPreview() {
-  const [step, setStep] = useState(1);
-  useEffect(() => {
-    const id = setInterval(() => setStep((s) => (s >= 7 ? 0 : s + 1)), 1400);
-    return () => clearInterval(id);
-  }, []);
-  const paid = Math.min(step, 6);
-  const seats: Seat[] = PREVIEW.map((name, i) => ({
-    address: `GPREVIEW${name.toUpperCase()}`,
-    name,
-    state: i < paid ? "paid" : "unpaid",
-    isRecipient: i === 2,
-  }));
-  return (
-    <div className="relative mx-auto w-full max-w-[380px] rounded-[28px] bg-white/[0.06] p-5 ring-1 ring-white/10 backdrop-blur">
-      <div className="mb-3 flex items-center justify-between text-small text-white/80">
-        <span className="font-semibold text-white">Barkada Circle</span>
-        <span className="rounded-full bg-lime-300 px-2 py-0.5 text-[11px] font-bold text-jade-900">Round 3 of 6</span>
-      </div>
-      <div className="rounded-[22px] bg-[#FAFCFB] p-3">
-        <CircleRing
-          seats={seats}
-          pot={BigInt(paid) * BigInt(50) * UNIT}
-          potMax={BigInt(300) * UNIT}
-          secondsLeft={42 - step * 5}
-          periodSecs={60}
-        />
-      </div>
-      <p className="mt-3 text-center text-small text-white/75">
-        Everyone pays 50 · the crowned member receives <span className="font-semibold text-gold-400">300 USDC</span>
-      </p>
-    </div>
-  );
-}
-
-const FEATURES = [
+const PROBLEMS = [
   {
-    icon: Users,
-    title: "Savings Circles",
-    text: "Paluwagan, tanda, susu, hui — the rotating group you know, with rules a smart contract enforces. Collateral covers anyone who skips.",
-  },
-  {
-    icon: Lock,
-    title: "Goal Vaults",
-    text: "Lock savings toward a goal. Family abroad can add money that arrives already saved. Guardians can approve emergencies.",
+    icon: UserX,
+    problem: "Someone runs off with the pot",
+    fix: "The contract holds the money, not a person. Collateral covers anyone who skips a round.",
   },
   {
     icon: BadgeCheck,
-    title: "Proof of Savings",
-    text: "A public, verifiable savings record — for visas, rentals, and a credit history for people without a bank account.",
+    problem: "Years of saving leave no record",
+    fix: "Every payment becomes a public, verifiable Proof of Savings you can show a bank or landlord.",
+  },
+  {
+    icon: Globe,
+    problem: "Members abroad can't join",
+    fix: "Pay in from Zurich, Dubai or San Jose. Stellar moves dollars across borders in seconds.",
+  },
+  {
+    icon: HandCoins,
+    problem: "Remittances get spent, not saved",
+    fix: "Family can send money straight into a goal vault, where it arrives already locked.",
   },
 ];
 
+const FEATURES = [
+  {
+    id: "circles",
+    icon: Users,
+    eyebrow: "Savings Circles",
+    title: "The paluwagan you know, with rules nobody can break",
+    text: "Pick the members, the amount and how often. Everyone puts in one contribution as collateral, then pays once a round. The pot goes to the next person in line automatically.",
+    points: [
+      "Anyone can trigger the payout when everyone has paid or time is up",
+      "Missed payments are covered by that member's collateral",
+      "Collateral comes back at the end for everyone who never missed a round",
+    ],
+    href: "/circles",
+    cta: "Open Barkada Circle",
+    visual: "circle",
+  },
+  {
+    id: "vaults",
+    icon: Lock,
+    eyebrow: "Goal Vaults",
+    title: "Lock savings toward a goal, and let family help",
+    text: "Set a target and an unlock date. Anyone can add money with a short message. Need it early? Pay a penalty you chose yourself, or ask your guardians to approve an emergency.",
+    points: [
+      "Guardian approval (for example 2 of 3) unlocks with no penalty",
+      "The early-withdrawal penalty goes to a charity you choose",
+      "Milestones at 25, 50, 75 and 100% to keep you going",
+    ],
+    href: "/vaults",
+    cta: "See Alice's Tuition vault",
+    visual: "vault",
+  },
+  {
+    id: "proof",
+    icon: BadgeCheck,
+    eyebrow: "Proof of Savings",
+    title: "Turn discipline into a record you can show",
+    text: "A shareable certificate built only from the blockchain: total saved, circles completed, on-time rate and every transaction, each with a link to verify it.",
+    points: [
+      "Proof of funds for visas and rentals",
+      "A credit history for people without a bank account",
+      "Share as a link or QR code, download as an image, or print",
+    ],
+    href: "/proof",
+    cta: "View a certificate",
+    visual: "proof",
+  },
+  {
+    id: "spend",
+    icon: ScanLine,
+    eyebrow: "Spend via Gaian",
+    title: "Pay any local QR code straight from your savings",
+    text: "When a vault unlocks, scan a QR Ph or VietQR code at a shop. Gaian converts USDC to pesos or dong and pays the merchant's bank or e-wallet.",
+    points: [
+      "See the exact rate, fee and total before you pay",
+      "Only unlocked money can be spent",
+      "Track the order from pending to paid",
+    ],
+    href: "/spend",
+    cta: "Try QR pay",
+    visual: "spend",
+  },
+] as const;
+
 const STEPS = [
-  ["Pick a circle or a goal", "Invite people you trust — or don't. The contract holds the money, not a person."],
-  ["Save every round", "Pay from anywhere in the world for a fraction of a cent on Stellar."],
-  ["Get paid, prove it", "Payouts happen automatically. Every payment becomes verifiable proof."],
+  {
+    title: "Start a circle or a goal",
+    text: "Choose the members and amounts, or a target and an unlock date. It takes under a minute.",
+  },
+  {
+    title: "Save from anywhere",
+    text: "Everyone pays in from their own country. Each payment lands in about 5 seconds.",
+  },
+  {
+    title: "Get paid, and prove it",
+    text: "Payouts happen on schedule without anyone holding the money. Your record builds itself.",
+  },
 ];
 
 const CORRIDORS = [
@@ -83,49 +137,78 @@ const CORRIDORS = [
   ["🇺🇸", "San Jose", "🇻🇳", "Ho Chi Minh City"],
 ];
 
+const FAQ: FaqItem[] = [
+  {
+    q: "Is this real money?",
+    a: "Not yet. StackUp runs on the Stellar test network with a test USDC token, so you can try every feature for free. Nothing on the testnet has real value.",
+  },
+  {
+    q: "Do I need a crypto wallet to try it?",
+    a: (
+      <>
+        No. Press <b>Try the demo</b> and you&apos;ll be Alice in Manila. You can switch to Bob, Carol or Dave at any
+        time from the top bar. If you do have a Stellar wallet (Freighter, xBull, Albedo or LOBSTR) you can connect it
+        instead.
+      </>
+    ),
+  },
+  {
+    q: "What happens if someone in my circle stops paying?",
+    a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot. The member is marked as defaulted on their public record and doesn't get collateral back. Collateral covers one missed round in full, so choose people you'd at least trust that far.",
+  },
+  {
+    q: "Can the StackUp team take or freeze my savings?",
+    a: (
+      <>
+        No. The contracts have no admin role and no upgrade switch. Only the rules in the code can move money, and every
+        action needs the signature of the person it affects.{" "}
+        <Link href="/trust" className="font-semibold text-primary hover:underline">
+          Read how it&apos;s secured
+        </Link>
+        .
+      </>
+    ),
+  },
+  {
+    q: "Can I take money out of a vault early?",
+    a: "Yes, two ways. You can withdraw early and pay the penalty you set when you created the vault (up to 50%, sent to the recipient you chose, such as a charity). Or your guardians can approve an emergency: once enough of them agree, you withdraw with no penalty.",
+  },
+  {
+    q: "How do relatives abroad add money to my goal?",
+    a: "Share your vault's link or QR code. They open it, enter an amount and a short message, and press Send & lock. The money arrives already locked toward your goal.",
+  },
+  {
+    q: "What is Gaian?",
+    a: "Gaian is a payment partner that turns stablecoins into local currency through QR codes, such as QR Ph in the Philippines and VietQR in Vietnam. This demo runs Gaian in mock mode: the test USDC transfer is real, the bank payout is simulated.",
+  },
+];
+
+function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["visual"] }) {
+  if (kind === "circle")
+    return (
+      <div className="mx-auto w-full max-w-[400px] rounded-[24px] bg-jade-900 p-5">
+        <CirclePreview framed={false} />
+      </div>
+    );
+  if (kind === "vault") return <VaultPreview />;
+  if (kind === "proof") return <ProofPreview />;
+  return <SpendPreview />;
+}
+
 export default function Landing() {
-  const router = useRouter();
-  const setIdentity = useApp((s) => s.setIdentity);
-
-  const tryDemo = () => {
-    setIdentity({ kind: "persona", id: "alice" });
-    router.push("/home");
-  };
-  const connect = async () => {
-    try {
-      const address = await connectWallet();
-      setIdentity({ kind: "wallet", address });
-      router.push("/home");
-    } catch {
-      toast.error("Wallet connection was cancelled.");
-    }
-  };
-
   return (
-    <div className="min-h-dvh bg-bg pt-8">
-      <TestnetBanner />
+    <>
+      {/* ---------------------------------------------------------------- Hero */}
       <section className="relative overflow-hidden bg-jade-900 text-white">
         <div className="dots-map absolute inset-0 opacity-90" aria-hidden />
-        <div
-          className="absolute -top-40 -right-40 size-[520px] rounded-full bg-jade-600/40 blur-3xl"
-          aria-hidden
-        />
-        <div className="relative mx-auto max-w-6xl px-5 sm:px-8">
-          <nav className="flex h-20 items-center justify-between">
-            <Logo inverse />
-            <div className="flex items-center gap-2">
-              <ThemeToggle className="text-white/80 hover:bg-white/10 hover:text-white" />
-              <Button variant="outlineLight" size="sm" asChild>
-                <Link href="/proof">Proof of Savings</Link>
-              </Button>
-            </div>
-          </nav>
-          <div className="grid grid-cols-1 items-center gap-12 pt-8 pb-20 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-14 lg:pb-28">
-            <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
+        <div className="absolute -top-40 -right-40 size-[520px] rounded-full bg-jade-600/40 blur-3xl" aria-hidden />
+        <Container className="relative">
+          <div className="grid grid-cols-1 items-center gap-12 pt-12 pb-28 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:pt-16 lg:pb-36">
+            <div className="animate-rise">
               <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-small font-semibold text-lime-300 ring-1 ring-white/15">
-                <Globe className="size-4" /> For families and friends across borders
+                <Globe className="size-4" aria-hidden /> For families and friends across borders
               </span>
-              <h1 className="mt-5 text-[40px] leading-[44px] font-bold tracking-tight sm:text-[52px] sm:leading-[56px]">
+              <h1 className="mt-5 text-[40px] leading-[44px] font-bold tracking-tight sm:text-[56px] sm:leading-[60px]">
                 Save together.
                 <br />
                 Across borders.
@@ -133,92 +216,233 @@ export default function Landing() {
                 <span className="text-lime-300">No trust required.</span>
               </h1>
               <p className="mt-5 max-w-lg text-[17px] leading-7 text-white/80">
-                Savings circles and locked goals whose rules enforce themselves — so nobody can run off with the pot.
+                Savings circles and locked goals with rules that enforce themselves, so nobody can run off with the
+                pot.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-                <Button variant="lime" size="lg" onClick={tryDemo}>
-                  Try the demo <ArrowRight />
-                </Button>
-                <Button variant="outlineLight" size="lg" onClick={connect}>
-                  <Wallet /> Connect wallet
-                </Button>
+                <TryDemoButton />
+                <ConnectWalletButton />
               </div>
-              <p className="mt-4 text-small text-white/60">
-                No wallet needed — you&apos;ll be {PERSONAS[0].name} in {PERSONAS[0].city} {PERSONAS[0].flag}. Switch persona anytime.
+              <p className="mt-4 text-small text-white/65">
+                No wallet needed. You&apos;ll be Alice in Manila 🇵🇭 and can switch persona anytime.
               </p>
-            </motion.div>
-            <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.4, delay: 0.1 }}>
-              <HeroPreview />
-            </motion.div>
+            </div>
+            <div className="animate-rise [animation-delay:100ms]">
+              <CirclePreview />
+            </div>
           </div>
-        </div>
+        </Container>
       </section>
 
-      <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8">
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-          {FEATURES.map((f, i) => (
-            <motion.div
-              key={f.title}
-              initial={{ opacity: 0, y: 12 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: i * 0.06 }}
-              className="rounded-[20px] border border-line bg-surface p-6 shadow-card transition-transform duration-200 hover:-translate-y-0.5"
-            >
-              <span className="flex size-12 items-center justify-center rounded-[14px] bg-primary-soft text-primary">
-                <f.icon className="size-6 stroke-[1.75]" />
+      {/* ---------------------------------------------------------------- Live stats + highlights */}
+      <Container className="relative -mt-16">
+        <LiveStats />
+        <ul className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {HIGHLIGHTS.map((h) => (
+            <li key={h.text} className="flex items-center gap-2.5 text-small font-semibold text-ink-2">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary dark:text-jade-200">
+                <h.icon className="size-4" aria-hidden />
               </span>
-              <h3 className="mt-4 text-h3 font-semibold text-heading">{f.title}</h3>
-              <p className="mt-2 text-ink-2">{f.text}</p>
-            </motion.div>
-          ))}
-        </div>
-
-        <h2 className="mt-20 text-center text-h1 font-bold text-heading">How it works</h2>
-        <ol className="mt-8 grid gap-5 md:grid-cols-3">
-          {STEPS.map(([t, d], i) => (
-            <li key={t} className="relative rounded-[20px] bg-surface-2 p-6">
-              <span className="num flex size-10 items-center justify-center rounded-full bg-primary text-[16px] font-bold text-primary-ink">
-                {i + 1}
-              </span>
-              <h3 className="mt-4 text-h3 font-semibold text-heading">{t}</h3>
-              <p className="mt-1 text-ink-2">{d}</p>
+              {h.text}
             </li>
           ))}
-        </ol>
+        </ul>
+      </Container>
 
-        <div className="mt-20 rounded-[24px] bg-jade-900 p-6 text-white sm:p-8">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="text-h2 font-bold">Remittances that save</h2>
-              <p className="mt-1 text-white/75">Send to a goal instead of a wallet — the money arrives already locked.</p>
-            </div>
-            <span className="flex items-center gap-1.5 text-small text-lime-300">
-              <ShieldCheck className="size-4" /> Settles in ~5 seconds
-            </span>
+      {/* ---------------------------------------------------------------- Problem */}
+      <section className="py-24" aria-labelledby="problem-title">
+        <Container>
+          <SectionHeading id="problem-title" eyebrow="Why StackUp" title="The world's oldest savings club has a trust problem" center>
+            Paluwagan in the Philippines, tandas in Latin America, susu in West Africa, hui in Vietnam. Millions save
+            this way. It works until someone breaks the chain.
+          </SectionHeading>
+          <div className="mt-12 grid gap-5 sm:grid-cols-2">
+            {PROBLEMS.map((p) => (
+              <Reveal key={p.problem}>
+                <div className="h-full rounded-[20px] border border-line bg-surface p-6 shadow-card">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-11 items-center justify-center rounded-[14px] bg-surface-2 text-ink-2">
+                      <p.icon className="size-5 stroke-[1.75]" aria-hidden />
+                    </span>
+                    <h3 className="text-h3 font-semibold text-heading">{p.problem}</h3>
+                  </div>
+                  <p className="mt-4 flex gap-2.5 text-ink-2">
+                    <Check className="mt-0.5 size-5 shrink-0 text-primary" aria-label="StackUp fix:" />
+                    {p.fix}
+                  </p>
+                </div>
+              </Reveal>
+            ))}
           </div>
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            {CORRIDORS.map(([f1, c1, f2, c2]) => (
-              <div key={c1} className="flex items-center justify-between rounded-[16px] bg-white/[0.07] px-4 py-3 ring-1 ring-white/10">
-                <span className="text-small">
-                  <span className="text-[22px]" aria-hidden>{f1}</span> <span className="ml-1 text-white/85">{c1}</span>
-                </span>
-                <ArrowRight className="size-4 text-lime-300" aria-label="to" />
-                <span className="text-small">
-                  <span className="mr-1 text-white/85">{c2}</span> <span className="text-[22px]" aria-hidden>{f2}</span>
-                </span>
+        </Container>
+      </section>
+
+      {/* ---------------------------------------------------------------- Features */}
+      <section id="features" className="scroll-mt-28 bg-surface-2 py-24" aria-labelledby="features-title">
+        <Container>
+          <SectionHeading id="features-title" eyebrow="The product" title="Four tools, one savings habit" center>
+            Everything below is live on Stellar testnet. Each button opens the working app.
+          </SectionHeading>
+          <div className="mt-16 space-y-24">
+            {FEATURES.map((f, i) => (
+              <div
+                key={f.id}
+                id={f.id}
+                className="grid scroll-mt-28 items-center gap-10 lg:grid-cols-2 lg:gap-16"
+              >
+                <Reveal className={cn(i % 2 === 1 && "lg:order-2")}>
+                  <span className="inline-flex items-center gap-2 rounded-full bg-primary-soft px-3 py-1 text-small font-semibold text-primary dark:text-jade-200">
+                    <f.icon className="size-4" aria-hidden /> {f.eyebrow}
+                  </span>
+                  <h3 className="mt-4 text-[26px] leading-[34px] font-bold tracking-tight text-heading sm:text-h1">
+                    {f.title}
+                  </h3>
+                  <p className="mt-4 text-[17px] leading-7 text-ink-2">{f.text}</p>
+                  <ul className="mt-6 space-y-3">
+                    {f.points.map((pt) => (
+                      <li key={pt} className="flex gap-3 text-ink">
+                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-ink">
+                          <Check className="size-3.5" aria-hidden />
+                        </span>
+                        {pt}
+                      </li>
+                    ))}
+                  </ul>
+                  <TryDemoButton to={f.href} variant="primary" size="md" className="mt-8">
+                    {f.cta}
+                  </TryDemoButton>
+                </Reveal>
+                <Reveal className={cn(i % 2 === 1 && "lg:order-1")}>
+                  <FeatureVisual kind={f.visual} />
+                </Reveal>
               </div>
             ))}
           </div>
-        </div>
+        </Container>
       </section>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-5 py-8 text-small text-muted sm:flex-row sm:px-8">
-          <Logo size={26} />
-          <span>Built on Stellar · Soroban · Gaian</span>
-        </div>
-      </footer>
-    </div>
+      {/* ---------------------------------------------------------------- Calculator */}
+      <section id="calculator" className="scroll-mt-28 py-24" aria-labelledby="calc-title">
+        <Container>
+          <SectionHeading id="calc-title" eyebrow="Plan a circle" title="See what your circle pays out">
+            Move the sliders. The numbers follow the same rules the contract enforces.
+          </SectionHeading>
+          <div className="mt-10">
+            <CircleCalculator />
+          </div>
+        </Container>
+      </section>
+
+      {/* ---------------------------------------------------------------- How it works */}
+      <section className="bg-surface-2 py-24" aria-labelledby="how-title">
+        <Container>
+          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-end">
+            <SectionHeading id="how-title" eyebrow="How it works" title="Three steps, no middleman" />
+            <Link
+              href="/how-it-works"
+              className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline dark:text-jade-300"
+            >
+              The full walkthrough <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </div>
+          <ol className="mt-10 grid gap-5 md:grid-cols-3">
+            {STEPS.map((s, i) => (
+              <Reveal as="li" key={s.title} className="rounded-[20px] border border-line bg-surface p-6 shadow-card">
+                <span className="num flex size-10 items-center justify-center rounded-full bg-primary text-[16px] font-bold text-primary-ink">
+                  {i + 1}
+                </span>
+                <h3 className="mt-4 text-h3 font-semibold text-heading">{s.title}</h3>
+                <p className="mt-1 text-ink-2">{s.text}</p>
+              </Reveal>
+            ))}
+          </ol>
+        </Container>
+      </section>
+
+      {/* ---------------------------------------------------------------- Remittances */}
+      <section className="py-24" aria-labelledby="corridor-title">
+        <Container>
+          <div className="relative overflow-hidden rounded-[28px] bg-jade-900 p-6 text-white sm:p-10">
+            <div className="dots-map absolute inset-0 opacity-60" aria-hidden />
+            <div className="relative">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="label-micro text-lime-300">Remittances that save</p>
+                  <h2 id="corridor-title" className="mt-2 text-[26px] leading-[34px] font-bold sm:text-h1">
+                    Send to a goal, not just a wallet
+                  </h2>
+                  <p className="mt-2 max-w-xl text-white/75">
+                    Money from family abroad arrives already locked toward school fees, a house or an emergency fund.
+                  </p>
+                </div>
+                <span className="flex items-center gap-1.5 text-small font-semibold text-lime-300">
+                  <ShieldCheck className="size-4" aria-hidden /> Settles in ~5 seconds
+                </span>
+              </div>
+              <div className="mt-8 grid gap-3 sm:grid-cols-3">
+                {CORRIDORS.map(([f1, c1, f2, c2]) => (
+                  <div
+                    key={c1}
+                    className="flex items-center justify-between rounded-[16px] bg-white/[0.07] px-4 py-3 ring-1 ring-white/10"
+                  >
+                    <span className="text-small">
+                      <span className="text-[22px]" aria-hidden>
+                        {f1}
+                      </span>{" "}
+                      <span className="ml-1 text-white/85">{c1}</span>
+                    </span>
+                    <ArrowRight className="size-4 text-lime-300" aria-label="to" />
+                    <span className="text-small">
+                      <span className="mr-1 text-white/85">{c2}</span>{" "}
+                      <span className="text-[22px]" aria-hidden>
+                        {f2}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <TryDemoButton to="/send" className="mt-8">
+                Send to a vault
+              </TryDemoButton>
+            </div>
+          </div>
+        </Container>
+      </section>
+
+      {/* ---------------------------------------------------------------- FAQ */}
+      <section id="faq" className="scroll-mt-28 pb-24" aria-labelledby="faq-title">
+        <Container className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
+          <SectionHeading id="faq-title" eyebrow="FAQ" title="Questions, answered">
+            Something else on your mind? The{" "}
+            <Link href="/how-it-works" className="font-semibold text-primary hover:underline dark:text-jade-300">
+              walkthrough
+            </Link>{" "}
+            covers every rule in detail.
+          </SectionHeading>
+          <Faq items={FAQ} />
+        </Container>
+      </section>
+
+      {/* ---------------------------------------------------------------- Final CTA */}
+      <section className="pb-24">
+        <Container>
+          <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-jade-600 to-jade-800 px-6 py-14 text-center text-white sm:px-10">
+            <div className="dots-map absolute inset-0 opacity-50" aria-hidden />
+            <div className="relative">
+              <h2 className="text-[28px] leading-[36px] font-bold sm:text-[36px] sm:leading-[44px]">
+                Start saving together today
+              </h2>
+              <p className="mx-auto mt-3 max-w-lg text-white/80">
+                Try every feature in two minutes. No sign-up, no wallet, no real money.
+              </p>
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                <TryDemoButton />
+                <ConnectWalletButton />
+              </div>
+            </div>
+          </div>
+        </Container>
+      </section>
+    </>
   );
 }
