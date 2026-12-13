@@ -248,7 +248,10 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 
 | Route | Screen |
 |---|---|
-| `/` | Landing: the pitch, how it works, remittances that save |
+| `/` | Marketing home: hero, live testnet stats, the problem, the four products, a circle payout calculator, remittances, FAQ |
+| `/how-it-works` | Every circle and vault rule in plain words, the Gaian flow, and a contract-function reference for developers |
+| `/trust` | What the contracts guarantee, the live contract addresses with stellar.expert links, the test suite, and known limits |
+| `/about` | The savings traditions StackUp builds on, its principles, and "Try as …" buttons for each demo persona |
 | `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity |
 | `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim |
 | `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring, memo wall, withdraw / early withdraw / emergency |
