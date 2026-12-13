@@ -122,7 +122,7 @@ web/
 ## Quick start
 
 ```bash
-# 1. Contracts: unit tests (11 tests)
+# 1. Contracts: unit tests (14 tests)
 cd contracts && cargo test && cd ..
 
 # 2. Testnet: identities, deploy, test USDC, bindings, web/.env.local
@@ -217,15 +217,15 @@ The shared rules for both contracts:
 |---|---|---|
 | `create_vault(owner, token, name, icon, target, unlock_time, guardians, threshold, penalty_bps, penalty_to) -> u32` | owner | Requires a future `unlock_time`. Up to 5 unique guardians, none of them the owner. `1 ≤ threshold ≤ guardians` when there are guardians. `penalty_bps ≤ 5000`. |
 | `deposit(vault_id, from, amount, memo)` | from | **Anyone** can deposit. The memo is 64 chars or fewer and is stored on-chain with the depositor and the time. |
-| `withdraw(vault_id, amount)` | owner | Only after `unlock_time`. |
-| `early_withdraw(vault_id, amount) -> penalty` | owner | Before unlock, `penalty_bps` of the amount goes to `penalty_to`. The penalty is 0 if the vault is unlocked or an emergency has been approved. |
+| `withdraw(vault_id, amount)` | owner | After `unlock_time`, or before it once guardians approved an emergency. Using the emergency consumes it: the approval, request, reason and approvals reset, so one approval = one penalty-free withdrawal. |
+| `early_withdraw(vault_id, amount) -> penalty` | owner | Before unlock, `penalty_bps` of the amount goes to `penalty_to`. The penalty is 0 if the vault is unlocked or an emergency has been approved; using an approved emergency before unlock consumes it, as in `withdraw`. |
 | `request_emergency(vault_id, reason)` | owner | Asks the guardians for a penalty-free release (reason ≤ 120 chars). |
-| `approve_emergency(vault_id, guardian)` / `revoke_emergency(vault_id, guardian)` | guardian | Once approvals reach `threshold`, the emergency is approved. |
+| `approve_emergency(vault_id, guardian)` / `revoke_emergency(vault_id, guardian)` | guardian | Approving requires an open emergency request (`EmergencyNotRequested` otherwise). Once approvals reach `threshold`, the emergency is approved. |
 | `get_vault`, `get_deposits(vault_id, start, limit)`, `vaults_of`, `vaults_funded_by`, `vault_count` | — | Views. |
 
 **Events:** `vault_created`, `deposited`, `withdrawn`, `early_withdrawn`, `emergency_requested`, `emergency_approved`, `emergency_revoked`.
 
-**Errors:** `1` VaultNotFound · `2` InvalidAmount · `3` InvalidUnlockTime · `4` InvalidPenalty · `5` InvalidGuardians · `6` InvalidThreshold · `7` InvalidName · `8` MemoTooLong · `9` InsufficientBalance · `10` VaultLocked · `11` NotGuardian · `12` AlreadyApproved · `13` NotApproved · `14` EmergencyAlreadyApproved · `15` NoGuardians · `16` ReasonTooLong.
+**Errors:** `1` VaultNotFound · `2` InvalidAmount · `3` InvalidUnlockTime · `4` InvalidPenalty · `5` InvalidGuardians · `6` InvalidThreshold · `7` InvalidName · `8` MemoTooLong · `9` InsufficientBalance · `10` VaultLocked · `11` NotGuardian · `12` AlreadyApproved · `13` NotApproved · `14` EmergencyAlreadyApproved · `15` NoGuardians · `16` ReasonTooLong · `17` EmergencyNotRequested.
 
 ### Tests
 
@@ -237,7 +237,10 @@ The shared rules for both contracts:
 | 4 | Payout before the deadline requires everyone to have paid | circle |
 | 5 | Deposits from several people, then a withdrawal after unlock | vault |
 | 6 | Early withdrawal pays the penalty to the charity address | vault |
-| 7 | Guardian 2-of-3 approval unlocks a penalty-free withdrawal; revoke works | vault |
+| 7 | Guardian 2-of-3 approval unlocks one penalty-free withdrawal, then the vault locks again; revoke works | vault |
+| 8 | Guardians can't approve an emergency the owner never requested | vault |
+| 9 | An approved emergency covers exactly one early withdrawal; a new request needs fresh approvals | vault |
+| 10 | After unlock, withdrawals don't consume an approved emergency | vault |
 | + | Invalid inputs and typed errors; actions fail without the right signer | both |
 
 ---

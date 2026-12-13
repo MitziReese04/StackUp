@@ -37,6 +37,7 @@ export const VAULT_ERRORS: Record<number, string> = {
   14: "Guardians already approved — the vault is open for a penalty-free withdrawal.",
   15: "This vault has no guardians to ask.",
   16: "Keep the reason to 120 characters or fewer.",
+  17: "The owner hasn't asked for an emergency unlock, so there's nothing to approve yet.",
 };
 
 export type ContractKind = "circle" | "vault" | "token" | "other";

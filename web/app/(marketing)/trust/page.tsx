@@ -53,7 +53,7 @@ const GUARANTEES = [
   {
     icon: ListChecks,
     title: "Tested end to end",
-    text: "11 automated tests cover full circles, defaults, deadlines, unlocks, penalties, guardian votes and bad inputs.",
+    text: "14 automated tests cover full circles, defaults, deadlines, unlocks, penalties, guardian votes and bad inputs.",
   },
 ];
 
@@ -66,7 +66,10 @@ const TESTS = [
   ["Circle", "Invalid inputs return the right error"],
   ["Vault", "Deposits from the owner and a third party, withdraw after unlock"],
   ["Vault", "Early withdrawal sends the right penalty to its recipient"],
-  ["Vault", "2-of-3 guardian approval allows a penalty-free withdrawal; 1 of 3 doesn't; revoke works"],
+  ["Vault", "2-of-3 guardian approval allows one penalty-free withdrawal, then the vault locks again; 1 of 3 doesn't; revoke works"],
+  ["Vault", "Guardians can't approve an emergency the owner never asked for"],
+  ["Vault", "One approval covers exactly one early withdrawal; a new request needs fresh approvals"],
+  ["Vault", "After the unlock date, withdrawing doesn't use up an approved emergency"],
   ["Vault", "Actions without the right signature are rejected"],
   ["Vault", "Invalid inputs return the right error"],
 ];
@@ -148,7 +151,7 @@ export default function Trust() {
 
       <section className="py-20" aria-labelledby="tests">
         <Container className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-          <SectionHeading id="tests" eyebrow="Test suite" title="11 tests, all passing">
+          <SectionHeading id="tests" eyebrow="Test suite" title="14 tests, all passing">
             Run them yourself with <code className="num text-[15px]">cargo test</code> in the contracts folder.
           </SectionHeading>
           <ul className="space-y-2">
