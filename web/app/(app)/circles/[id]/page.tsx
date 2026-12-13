@@ -1,0 +1,390 @@
+"use client";
+
+import { ArrowLeft, Check, Clock, Coins, Crown, ExternalLink, Info, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useMemo, useRef } from "react";
+import { toast } from "sonner";
+import { AddressChip } from "@/components/address";
+import { Amount } from "@/components/amount";
+import { CircleRing } from "@/components/circle-ring";
+import { EmptyState } from "@/components/empty-state";
+import { useTx } from "@/components/tx-sheet";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
+import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Tip } from "@/components/ui/misc";
+import { circleActions } from "@/lib/actions";
+import { canPayout, periodLabel, potSize, seatsFor, secondsLeft, statusMeta, useNow } from "@/lib/circle-utils";
+import { CIRCLE_CONTRACT_ID, EXPERT_URL, knownName } from "@/lib/config";
+import { payoutConfetti } from "@/lib/confetti";
+import { formatCountdown, formatDate, formatUnits, shortAddress, toNumber } from "@/lib/format";
+import { CircleStatus, useCircle, useEvents, type CircleBundle } from "@/lib/queries";
+import { useMe } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+const nameOf = (a: string) => knownName(a)?.name ?? shortAddress(a);
+
+export default function CircleDetailPage() {
+  const params = useParams<{ id: string }>();
+  const id = Number(params.id);
+  const { data: b, isLoading, isError } = useCircle(id);
+  const now = useNow();
+
+  // Celebrate payouts that happen while the page is open.
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!b) return;
+    const count = b.payouts.length;
+    if (seen.current !== null && count > seen.current) {
+      const p = b.payouts[count - 1];
+      payoutConfetti();
+      toast(`🎉 ${nameOf(p.recipient)} received ${formatUnits(p.amount)} USDC`, {
+        description: p.defaults ? `${p.defaults} missed ${p.defaults === 1 ? "payment was" : "payments were"} covered by collateral.` : "Everyone paid in full.",
+      });
+    }
+    seen.current = count;
+  }, [b]);
+
+  if (isError)
+    return (
+      <EmptyState
+        art="circle"
+        title="Circle not found"
+        text="This circle doesn't exist on this contract."
+        action={
+          <Button asChild>
+            <Link href="/circles">Back to circles</Link>
+          </Button>
+        }
+      />
+    );
+  if (isLoading || !b) return <DetailSkeleton />;
+
+  const c = b.circle;
+  const meta = statusMeta(c.status);
+  const n = c.members.length;
+  const left = secondsLeft(b, now);
+
+  return (
+    <div className="space-y-6">
+      <Link href="/circles" className="inline-flex items-center gap-1 text-small font-semibold text-ink-2 hover:text-ink">
+        <ArrowLeft className="size-4" /> Circles
+      </Link>
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-h1 font-bold text-heading">{c.name}</h1>
+            <Chip tone={meta.tone}>{meta.label}</Chip>
+          </div>
+          <p className="text-ink-2">
+            <span className="num">{formatUnits(c.contribution)}</span> USDC every {periodLabel(Number(c.period_secs))} · {n} members
+            {c.status === CircleStatus.Active && <> · Round {c.round + 1} of {n}</>}
+          </p>
+        </div>
+      </header>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <Card className="flex flex-col items-center py-8">
+          <CircleRing
+            seats={seatsFor(b)}
+            pot={c.status === CircleStatus.Finished ? BigInt(0) : c.pot}
+            potMax={potSize(b)}
+            secondsLeft={c.status === CircleStatus.Active ? left : undefined}
+            periodSecs={Number(c.period_secs)}
+            centerLabel={c.status === CircleStatus.Forming ? "pot opens soon" : c.status === CircleStatus.Finished ? "circle complete" : `of ${formatUnits(potSize(b), 0)} USDC pot`}
+          />
+          <ul className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-small text-ink-2" aria-label="Legend">
+            <li className="flex items-center gap-1.5"><Crown className="size-4 fill-gold-400 text-gold-600" /> Receives this round</li>
+            <li className="flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-jade-500 text-white"><Check className="size-3 stroke-[3]" /></span> Paid</li>
+            <li className="flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-n-300 text-n-700"><Clock className="size-3" /></span> Not yet</li>
+            <li className="flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-coral-500 text-white"><TriangleAlert className="size-2.5" /></span> Missed (collateral used)</li>
+          </ul>
+        </Card>
+        <ActionPanel b={b} now={now} />
+      </div>
+
+      <Tabs defaultValue="rounds">
+        <TabsList>
+          <TabsTrigger value="rounds">Rounds</TabsTrigger>
+          <TabsTrigger value="members">Members</TabsTrigger>
+          <TabsTrigger value="rules">Rules</TabsTrigger>
+        </TabsList>
+        <TabsContent value="rounds">
+          <RoundsTimeline b={b} />
+        </TabsContent>
+        <TabsContent value="members">
+          <MembersTab b={b} />
+        </TabsContent>
+        <TabsContent value="rules">
+          <RulesTab b={b} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
+  const me = useMe()!;
+  const { run, busy } = useTx();
+  const c = b.circle;
+  const m = b.members[me.address];
+  const isMember = c.members.includes(me.address);
+  const payout = canPayout(b, now);
+  const recipient = c.status === CircleStatus.Active ? c.members[c.round] : undefined;
+  const left = secondsLeft(b, now);
+
+  return (
+    <Card className="flex flex-col gap-4">
+      <div>
+        <p className="label-micro text-muted">You&apos;re viewing as</p>
+        <AddressChip address={me.address} className="mt-1" />
+      </div>
+
+      {c.status === CircleStatus.Active && (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-[14px] bg-surface-2 p-3">
+            <p className="label-micro text-muted">Paid this round</p>
+            <p className="num text-h3 font-semibold">
+              {c.paid_count}/{c.members.length}
+            </p>
+          </div>
+          <div className={cn("rounded-[14px] p-3", left <= 0 ? "bg-coral-500/10" : left < Number(c.period_secs) / 4 ? "bg-amber-500/10" : "bg-surface-2")}>
+            <p className="label-micro text-muted">{left > 0 ? "Time left" : "Deadline"}</p>
+            <p className="num text-h3 font-semibold">{left > 0 ? formatCountdown(left) : "Passed"}</p>
+          </div>
+        </div>
+      )}
+      {recipient && (
+        <div className="flex items-center gap-3 rounded-[14px] border border-gold-400/50 bg-gold-400/10 p-3">
+          <Crown className="size-6 shrink-0 fill-gold-400 text-gold-600" />
+          <p className="text-small text-ink">
+            <strong>{recipient === me.address ? "You receive" : `${nameOf(recipient)} receives`}</strong> the{" "}
+            <span className="num font-semibold">{formatUnits(potSize(b))} USDC</span> pot this round.
+          </p>
+        </div>
+      )}
+
+      {/* Member actions */}
+      {isMember && c.status === CircleStatus.Forming && !m?.joined && (
+        <div className="space-y-2">
+          <Button size="lg" className="w-full" loading={busy} onClick={() => run(circleActions.join(c))}>
+            <UserPlus /> Join · lock {formatUnits(c.contribution)} USDC
+          </Button>
+          <p className="text-small text-muted">Your collateral is refunded when the circle finishes, as long as you never miss a payment.</p>
+        </div>
+      )}
+      {isMember && c.status === CircleStatus.Forming && m?.joined && (
+        <p className="flex items-center gap-2 rounded-[14px] bg-primary-soft p-3 text-small text-jade-800 dark:text-jade-100">
+          <Check className="size-4" /> You&apos;ve joined. Waiting for {c.members.length - c.joined_count} more.
+        </p>
+      )}
+      {isMember && c.status === CircleStatus.Active && m?.joined && !m.paid_this_round && (
+        <Button size="lg" className="w-full" loading={busy} onClick={() => run(circleActions.contribute(c))}>
+          <Coins /> Contribute {formatUnits(c.contribution)} USDC
+        </Button>
+      )}
+      {isMember && c.status === CircleStatus.Active && m?.paid_this_round && (
+        <p className="flex items-center gap-2 rounded-[14px] bg-primary-soft p-3 text-small text-jade-800 dark:text-jade-100">
+          <Check className="size-4" /> You&apos;ve paid round {c.round + 1}. Nice!
+        </p>
+      )}
+
+      {c.status === CircleStatus.Active && (
+        <Tip content={payout.ok ? null : payout.reason}>
+          <span className="block" tabIndex={payout.ok ? -1 : 0}>
+            <Button
+              size="lg"
+              variant={payout.ok ? "gold" : "secondary"}
+              className="w-full"
+              disabled={!payout.ok || busy}
+              onClick={() => run(circleActions.payout(c, recipient === me.address ? "You" : nameOf(recipient!)))}
+            >
+              <Crown /> Trigger payout
+            </Button>
+          </span>
+        </Tip>
+      )}
+      {c.status === CircleStatus.Active && !payout.ok && (
+        <p className="-mt-2 flex gap-1.5 text-small text-muted">
+          <Info className="mt-0.5 size-4 shrink-0" /> {payout.reason}
+        </p>
+      )}
+
+      {c.status === CircleStatus.Finished && isMember && m && (
+        m.defaulted ? (
+          <p className="flex gap-2 rounded-[14px] bg-coral-500/10 p-3 text-small text-coral-700 dark:text-coral-500">
+            <TriangleAlert className="size-4 shrink-0" /> Your collateral covered a missed payment, so there&apos;s nothing to return.
+          </p>
+        ) : m.collateral_claimed ? (
+          <p className="flex gap-2 rounded-[14px] bg-primary-soft p-3 text-small text-jade-800 dark:text-jade-100">
+            <Check className="size-4" /> Collateral returned. Circle complete!
+          </p>
+        ) : (
+          <Button size="lg" variant="gold" className="w-full" loading={busy} onClick={() => run(circleActions.claim(c, m.collateral_left))}>
+            <Coins /> Claim {formatUnits(m.collateral_left)} USDC collateral
+          </Button>
+        )
+      )}
+      {!isMember && (
+        <p className="flex gap-2 rounded-[14px] bg-sky-500/10 p-3 text-small text-sky-700 dark:text-sky-500">
+          <Info className="size-4 shrink-0" /> You&apos;re not a member of this circle. Anyone can still trigger a payout when it&apos;s due.
+        </p>
+      )}
+      {m?.joined && (
+        <div className="grid grid-cols-3 gap-2 border-t border-line pt-4 text-center">
+          <Stat label="On time" value={m.on_time} />
+          <Stat label="Late" value={m.late} tone={m.late ? "coral" : undefined} />
+          <Stat label="Collateral" value={toNumber(m.collateral_left).toLocaleString()} />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "coral" }) {
+  return (
+    <div>
+      <p className={cn("num text-h3 font-semibold", tone === "coral" ? "text-coral-700 dark:text-coral-500" : "text-ink")}>{value}</p>
+      <p className="label-micro text-muted">{label}</p>
+    </div>
+  );
+}
+
+function RoundsTimeline({ b }: { b: CircleBundle }) {
+  const events = useEvents();
+  const c = b.circle;
+  const txFor = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const e of events.data ?? []) {
+      if (e.contract === "circle" && e.name === "Payout" && e.data.circle_id === c.id && e.data.round !== undefined) map.set(e.data.round, e.txHash);
+    }
+    return map;
+  }, [events.data, c.id]);
+
+  return (
+    <Card>
+      <ol className="relative space-y-1">
+        {c.members.map((addr, i) => {
+          const p = b.payouts.find((x) => x.round === i);
+          const current = c.status === CircleStatus.Active && c.round === i;
+          const tx = txFor.get(i);
+          return (
+            <li key={addr} className="flex items-center gap-3 py-2.5">
+              <span
+                className={cn(
+                  "num flex size-8 shrink-0 items-center justify-center rounded-full text-small font-bold",
+                  p ? "bg-gold-400 text-jade-950" : current ? "bg-primary text-primary-ink ring-4 ring-primary-soft-2" : "bg-surface-2 text-muted",
+                )}
+              >
+                {p ? <Coins className="size-4" /> : i + 1}
+              </span>
+              <AddressChip address={addr} size={30} className="min-w-0 flex-1" sub={`Round ${i + 1}`} />
+              <div className="text-right">
+                {p ? (
+                  <>
+                    <Amount units={p.amount} size="sm" local={false} tone="gold" sign="+" />
+                    <p className="text-[12px] text-muted">
+                      {formatDate(p.time, true)}
+                      {p.defaults > 0 && <span className="ml-1 text-coral-700 dark:text-coral-500">· {p.defaults} covered</span>}
+                      {tx && (
+                        <a href={`${EXPERT_URL}/tx/${tx}`} target="_blank" rel="noreferrer" className="ml-1.5 inline-flex items-center gap-0.5 text-sky-700 hover:underline dark:text-sky-500">
+                          tx <ExternalLink className="size-3" />
+                        </a>
+                      )}
+                    </p>
+                  </>
+                ) : current ? (
+                  <Chip tone="jade">This round</Chip>
+                ) : (
+                  <span className="text-small text-muted">Upcoming</span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </Card>
+  );
+}
+
+function MembersTab({ b }: { b: CircleBundle }) {
+  return (
+    <Card>
+      <ul className="divide-y divide-line">
+        {b.circle.members.map((addr) => {
+          const m = b.members[addr];
+          const total = (m?.on_time ?? 0) + (m?.late ?? 0);
+          const rate = total ? (m.on_time / total) * 100 : null;
+          return (
+            <li key={addr} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
+              <AddressChip address={addr} size={32} className="sm:w-56" />
+              <div className="flex-1">
+                <div className="flex items-center justify-between text-small">
+                  <span className="text-ink-2">
+                    {rate === null ? "No payments yet" : `${m.on_time} on time · ${m.late} late`}
+                  </span>
+                  <span className="num font-semibold">{rate === null ? "—" : `${Math.round(rate)}%`}</span>
+                </div>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-surface-2" role="meter" aria-label="On-time rate" aria-valuenow={rate ?? 0} aria-valuemin={0} aria-valuemax={100}>
+                  <div className={cn("h-full rounded-full transition-all", rate !== null && rate < 100 ? "bg-amber-500" : "bg-primary")} style={{ width: `${rate ?? 0}%` }} />
+                </div>
+              </div>
+              <div className="flex gap-1.5">
+                {!m?.joined && <Chip tone="sky">Not joined</Chip>}
+                {m?.defaulted && <Chip tone="coral" icon={<TriangleAlert />}>Defaulted</Chip>}
+                {m?.received_payout && <Chip tone="gold" icon={<Coins />}>Paid out</Chip>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function RulesTab({ b }: { b: CircleBundle }) {
+  const c = b.circle;
+  const amt = formatUnits(c.contribution);
+  const rules = [
+    `Each member locks ${amt} USDC as collateral to join. The circle starts when all ${c.members.length} have joined.`,
+    `Every ${periodLabel(Number(c.period_secs))}, each member pays ${amt} USDC. The pot of ${formatUnits(potSize(b))} USDC goes to the member whose turn it is.`,
+    "Anyone can trigger the payout once everyone has paid or the round deadline has passed.",
+    "If someone misses a payment, their collateral covers it and they're marked as defaulted — everyone else still gets the full pot.",
+    "When the circle finishes, members who never missed a payment get their collateral back.",
+  ];
+  return (
+    <Card>
+      <ol className="space-y-3">
+        {rules.map((r, i) => (
+          <li key={i} className="flex gap-3">
+            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+            <span className="text-ink">{r}</span>
+          </li>
+        ))}
+      </ol>
+      <details className="mt-5 rounded-[12px] bg-surface-2 p-3 text-small">
+        <summary className="cursor-pointer font-semibold text-ink-2">Details</summary>
+        <p className="mt-2 text-ink-2">
+          Enforced by a Soroban smart contract on Stellar testnet:{" "}
+          <a className="num break-all text-sky-700 hover:underline dark:text-sky-500" href={`${EXPERT_URL}/contract/${CIRCLE_CONTRACT_ID}`} target="_blank" rel="noreferrer">
+            {CIRCLE_CONTRACT_ID}
+          </a>{" "}
+          · circle #{c.id}
+        </p>
+      </details>
+    </Card>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy>
+      <Skeleton className="h-10 w-64" />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <Skeleton className="aspect-square max-h-[440px] w-full rounded-[20px]" />
+        <Skeleton className="h-80 rounded-[20px]" />
+      </div>
+    </div>
+  );
+}

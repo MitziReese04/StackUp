@@ -1,0 +1,15 @@
+# Rust
+contracts/target/
+target/
+# Node / Next
+web/node_modules/
+web/.next/
+web/out/
+web/.env.local
+web/.env*.local
+contracts/out/
+web/tsconfig.tsbuildinfo
+# Local stellar config (identities live in ~/.config/stellar by default)
+.stellar/
+.soroban/
+*.log

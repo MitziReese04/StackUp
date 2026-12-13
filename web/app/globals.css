@@ -1,0 +1,245 @@
+@import "tailwindcss";
+
+/* Class-based dark mode (`<html class="dark">`). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Country-flag emoji for platforms without them (Windows renders 🇵🇭 as "PH").
+   Covers only regional-indicator code points, so every other glyph falls through.
+   Twemoji art, CC-BY 4.0 — see /fonts/TwemojiCountryFlags-LICENSE.md. */
+@font-face {
+  font-family: "Twemoji Country Flags";
+  src: url("/fonts/TwemojiCountryFlags.woff2") format("woff2");
+  unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+  font-display: swap;
+}
+
+/* ------------------------------------------------------------------
+   StackUp design system — "StackUp Green"
+   ------------------------------------------------------------------ */
+:root {
+  /* Semantic tokens — light */
+  --bg: #fafcfb;
+  --surface: #ffffff;
+  --surface-2: #f2f5f3;
+  --raised: #ffffff;
+  --line: #e3e9e5;
+  --line-strong: #c3cdc7;
+  --ink: #0f1a15;
+  --ink-2: #56645d;
+  --muted: #687770; /* #8A9891 fails AA on white for body text; tinted darker */
+  --primary: #0e7c5a;
+  --primary-hover: #0a6449;
+  --primary-ink: #ffffff;
+  --primary-soft: #ecf8f2;
+  --primary-soft-2: #d3f0e1;
+  --accent: #c6f36b;
+  --focus: #0e7c5a;
+  --heading: #084c38;
+  --shadow-card: 0 1px 2px rgba(6, 56, 42, 0.06), 0 8px 24px rgba(6, 56, 42, 0.08);
+  --shadow-lift: 0 2px 4px rgba(6, 56, 42, 0.08), 0 16px 40px rgba(6, 56, 42, 0.12);
+  --shimmer: #ecf8f2;
+  --shimmer-hi: #f7fcf9;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #03211a;
+  --surface: #0a2e23;
+  --surface-2: #0d3428;
+  --raised: #103a2d;
+  --line: #1c4a3a;
+  --line-strong: #2a5f4c;
+  --ink: #e9f5ef;
+  --ink-2: #c2d8cd;
+  --muted: #9cb8ab;
+  --primary: #3daf7e;
+  --primary-hover: #6fc9a0;
+  --primary-ink: #03211a;
+  --primary-soft: #0d3a2c;
+  --primary-soft-2: #134a38;
+  --accent: #c6f36b;
+  --focus: #c6f36b;
+  --heading: #e9f5ef;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.25);
+  --shadow-lift: 0 2px 4px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.35);
+  --shimmer: #0d3428;
+  --shimmer-hi: #134a38;
+  color-scheme: dark;
+}
+
+@theme inline {
+  /* Brand greens */
+  --color-jade-50: #ecf8f2;
+  --color-jade-100: #d3f0e1;
+  --color-jade-200: #a8e0c4;
+  --color-jade-300: #6fc9a0;
+  --color-jade-400: #3daf7e;
+  --color-jade-500: #169467;
+  --color-jade-600: #0e7c5a;
+  --color-jade-700: #0a6449;
+  --color-jade-800: #084c38;
+  --color-jade-900: #06382a;
+  --color-jade-950: #03211a;
+
+  /* Accents */
+  --color-lime-300: #c6f36b;
+  --color-gold-400: #f5b83d;
+  --color-gold-600: #a86f00;
+  --color-sky-500: #2f9bd6;
+  --color-sky-700: #1d6f9e;
+  --color-coral-500: #e5534b;
+  --color-coral-700: #b8322b;
+  --color-amber-500: #e8961e;
+  --color-amber-700: #9a5f05;
+
+  /* Neutrals (green-tinted) */
+  --color-n-50: #fafcfb;
+  --color-n-100: #f2f5f3;
+  --color-n-200: #e3e9e5;
+  --color-n-300: #c3cdc7;
+  --color-n-400: #8a9891;
+  --color-n-500: #56645d;
+  --color-n-700: #2c3832;
+  --color-n-900: #0f1a15;
+  --color-paper: #fffdf7;
+
+  /* Semantic */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-2: var(--primary-soft-2);
+  --color-accent: var(--accent);
+  --color-heading: var(--heading);
+
+  --font-sans: "Twemoji Country Flags", var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Twemoji Country Flags", var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Type scale: size / line-height */
+  --text-display: 44px;
+  --text-display--line-height: 48px;
+  --text-h1: 32px;
+  --text-h1--line-height: 40px;
+  --text-h2: 24px;
+  --text-h2--line-height: 32px;
+  --text-h3: 18px;
+  --text-h3--line-height: 26px;
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-small: 13px;
+  --text-small--line-height: 20px;
+  --text-micro: 11px;
+  --text-micro--line-height: 16px;
+
+  --radius-card: 20px;
+  --radius-ctl: 12px;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-lift: var(--shadow-lift);
+
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  --animate-wave: wave 3.2s linear infinite;
+  --animate-glow: glow 2.2s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes wave {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes glow {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: #c6f36b;
+    color: #06382a;
+  }
+}
+
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+@utility label-micro {
+  font-size: 11px;
+  line-height: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 600;
+}
+
+@utility skeleton {
+  background: linear-gradient(90deg, var(--shimmer) 25%, var(--shimmer-hi) 50%, var(--shimmer) 75%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+  border-radius: 12px;
+}
+
+@utility dots-map {
+  background-image: radial-gradient(rgba(198, 243, 107, 0.16) 1.2px, transparent 1.3px);
+  background-size: 14px 14px;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0;
+    box-shadow: none !important;
+  }
+}
