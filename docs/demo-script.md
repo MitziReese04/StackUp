@@ -24,10 +24,25 @@ The seeded "Barkada Circle" has all four members joined, and **only Dave has alr
 | 1:40 | Bob | **Send** → Alice's Tuition, 50 USDC, memo "Para sa libro 📚" | The memo appears on Alice's memo wall. |
 | 1:55 | Alice | **Vault** → **Withdraw early** | The penalty preview shows 10% going to charity. Cancel, or show it. |
 | 2:10 | Alice → Bob/Carol | **Request emergency**, then two guardians **Approve** | "Two of three guardians approve, and Alice can make one penalty-free withdrawal." Optional. |
-| 2:25 | Alice | **Spend** → sample QR Ph (sari-sari store) → ₱500 | Quote, then Pay, then the order goes from processing to completed. "She paid a Manila merchant in pesos straight from USDC." |
+| 2:25 | Alice | **Spend** → **XLM, converted to USDC** → **Gaian sandbox test QR** (VietQR, ₫250,000) → **Get quote** → **Confirm & pay** | The quote shows about 9.88 USDC with a $0.19 Gaian fee, valid for 2 minutes. Alice signs Gaian's own Stellar transaction; the order goes from processing to *Completed* in about 10 s. "She paid a Vietnamese bank account in đồng: Gaian received exactly the USDC it asked for, converted from her XLM on Stellar's exchange." Open **View on stellar.expert** to show the path payment. |
 | 2:45 | — | **Proof** → Alice's Tuition certificate → **Show QR** | "A visa officer or landlord can verify her savings straight from the chain. No bank letter needed." If time allows, open Carol's member proof: "It shows the missed round too. A record that hides debt wouldn't be worth verifying." |
 | 3:00 | — | — | "StackUp: save together, across borders, no trust required." |
 
 Once the vault unlocks, you can also show a normal **Withdraw** with no penalty.
+
+**Spend runs against Gaian's sandbox** (`GAIAN_MODE=live` in `web/.env.local`).
+
+Before the demo:
+- Register the personas once with `node scripts/gaian-onboard.mjs`.
+- Check that Spend shows "Gaian sandbox · testnet" and "Verified with Gaian's sandbox for PH and VN".
+
+Each payment costs the persona about 4.2 testnet XLM. The beneficiary is Gaian's sandbox test account, so no real bank payout happens. An example completed payment: [f8e03a…8866](https://stellar.expert/explorer/testnet/tx/f8e03a39e619b82b590bd22ffde12187b23d7ced84849f91fda5781428838866).
+
+**In mock mode** (`GAIAN_MODE=mock`, the default), the Spend step changes:
+- **Payer and samples:** pay from Alice's wallet or from an unlocked vault (StackUp test USDC), and use one of the sample QR Ph or VietQR codes, e.g. the sari-sari store, ₱500.
+- **Quote:** mock rates and a ₱15 bank fee, valid for 30 s.
+- **Payout:** the transfer to the `gaian-settlement` account is real on testnet, but the bank payout is simulated. The order completes about 4 s after the payment.
+
+After changing the mode, restart `npm run dev`.
 
 **What changed with debt handling:** a missed round no longer costs the member their collateral for good. Their own pot refills it (or they top it up with **Repay**), so a one-time miss ends at net zero while staying on their public record. Misses beyond the collateral become debt, which their pot or a repayment pays into a pool for the members whose pots were short. See [default-handling.md](design/default-handling.md).

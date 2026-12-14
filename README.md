@@ -446,7 +446,7 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 
 ![Send with memo](docs/screenshots/send-desktop.png)
 
-**Spend (Alice):** step 1 of paying a QR code, choosing where the money comes from.
+**Spend (Alice, live Gaian sandbox):** step 1 of paying a QR code. Alice is verified with Gaian's sandbox and pays in XLM, which Stellar's exchange converts to the testnet USDC Gaian settles in. Proof of a completed sandbox payment (₫250,000 paid with 4.16 XLM → 9.8818059 USDC): [f8e03a…8866 on stellar.expert](https://stellar.expert/explorer/testnet/tx/f8e03a39e619b82b590bd22ffde12187b23d7ced84849f91fda5781428838866).
 
 ![Spend](docs/screenshots/spend-desktop.png)
 
