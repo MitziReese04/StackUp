@@ -406,13 +406,17 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 
 ![Landing page](docs/screenshots/landing-desktop.png)
 
-**Home (Alice):** total saved, savings chart, "your turn" alerts, and your circles and vaults.
+**Home (Alice):** total saved, savings chart, "your turn" alerts (pay, pay out, repay debt, claim), and your circles and vaults.
 
 ![Home dashboard](docs/screenshots/home-desktop.png)
 
-**Circle (Alice):** the live circle ring with round status, payout recipient and actions.
+**Circle (Alice):** the live circle ring with round status, missed rounds, and the recipient's expected payout ("up to 200, 100 if paid out now") when misses or a collateral refill will reduce the pot.
 
 ![Circle ring with countdown](docs/screenshots/circle-desktop.png)
+
+**Circle debt (Alice):** Alice owes 50 USDC for a missed round her collateral couldn't cover. The "You owe" panel offers Repay (debt plus collateral top-up), her stats show what she owes, and the Members tab shows the Owes and Pot short chips.
+
+![Circle debt panel and members](docs/screenshots/circle-debt-desktop.png)
 
 **Vault (Alice):** progress ring, milestone markers, lock status and guardians.
 
@@ -433,6 +437,10 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 **Proof of Savings:** the public certificate for a vault, built only from on-chain data.
 
 ![Proof of Savings certificate](docs/screenshots/proof-desktop.png)
+
+**Member certificate (Alice):** the payment record shows outstanding debt and on-time, late and missed payments across all her circles, read from contract storage; the verified history lists missed rounds.
+
+![Member certificate with payment record](docs/screenshots/proof-member-desktop.png)
 
 **Trust & security:** what the contracts guarantee.
 
