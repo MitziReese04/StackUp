@@ -18,6 +18,12 @@ export const TOKEN_DECIMALS = 7;
 export const CHARITY_ADDRESS = process.env.NEXT_PUBLIC_CHARITY_ADDRESS ?? "";
 export const GAIAN_SETTLEMENT_ADDRESS = process.env.NEXT_PUBLIC_GAIAN_SETTLEMENT_ADDRESS ?? "";
 
+/** Reflector price oracles (SEP-40) on testnet, read-only. https://reflector.network */
+export const REFLECTOR_FEEDS = {
+  crypto: "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63", // external CEX/DEX prices (XLM, USDC, …), base USD
+  fx: "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W", // foreign exchange (EUR, CHF, …), base USD
+} as const;
+
 export const EXPERT_URL = "https://stellar.expert/explorer/testnet";
 
 export const isConfigured = Boolean(CIRCLE_CONTRACT_ID && VAULT_CONTRACT_ID && TOKEN_CONTRACT_ID);

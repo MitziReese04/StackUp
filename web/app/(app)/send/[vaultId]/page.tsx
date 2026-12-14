@@ -17,7 +17,9 @@ import { vaultActions } from "@/lib/actions";
 import { knownName, PERSONAS } from "@/lib/config";
 import { formatDate, formatUnits, pct, shortAddress, toNumber, toUnits } from "@/lib/format";
 import { useBalance, useVault } from "@/lib/queries";
+import { RateTag } from "@/components/rate-tag";
 import { formatLocal } from "@/lib/rates";
+import { useRates } from "@/lib/use-rates";
 import { useApp, useMe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -29,6 +31,7 @@ export default function SendToVaultPage() {
   const id = Number(params.vaultId);
   const me = useMe();
   const currency = useApp((s) => s.currency);
+  const { rates } = useRates();
   const { data: v, isLoading, isError } = useVault(id);
   const balance = useBalance(me?.address);
   const { run, busy } = useTx();
@@ -127,7 +130,11 @@ export default function SendToVaultPage() {
                 ))}
               </div>
               <span className="num text-small text-muted">
-                {currency !== "USD" ? `≈ ${formatLocal(toNumber(units), currency)} (demo rate)` : ""}
+                {currency !== "USD" && (
+                  <>
+                    ≈ {formatLocal(toNumber(units), currency, rates)} <RateTag currency={currency} parens />
+                  </>
+                )}
               </span>
             </div>
             {balance.data !== undefined && (
