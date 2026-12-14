@@ -53,7 +53,7 @@ const GUARANTEES = [
   {
     icon: ListChecks,
     title: "Tested end to end",
-    text: "19 automated tests cover full circles, defaults, deadlines, cancellations, unlocks, penalties, guardian votes and bad inputs.",
+    text: "29 automated tests cover full circles, defaults, debt and repayment, deadlines, cancellations, unlocks, penalties, guardian votes and bad inputs. Several check after every step that no money is created or lost.",
   },
 ];
 
@@ -69,6 +69,16 @@ const TESTS = [
   ["Circle", "Only the creator can cancel, and only with their signature"],
   ["Circle", "A circle can't be cancelled once it has started"],
   ["Circle", "The creator must be one of the circle's members"],
+  ["Circle", "Misses after receiving the pot become debt; claims are blocked until it's repaid, then short pots are made whole"],
+  ["Circle", "Two misses in one round: one covered, one becomes debt that the recipient's own pot settles"],
+  ["Circle", "Missing your own round: collateral covers it, then your pot refills it"],
+  ["Circle", "Repay pays off debt and tops collateral back up, and needs your signature"],
+  ["Circle", "A recipient's pot pays their debt first, then their collateral, then them"],
+  ["Circle", "A recipient who owes more than their pot receives nothing"],
+  ["Circle", "Repaid shortfall goes to members whose pots were short, in any claim order"],
+  ["Circle", "A partial recovery is split by how short each pot was"],
+  ["Circle", "No double payouts, claims or repayments"],
+  ["Circle", "Across a full circle with misses and repayments, no money is created or lost"],
   ["Vault", "Deposits from the owner and a third party, withdraw after unlock"],
   ["Vault", "Early withdrawal sends the right penalty to its recipient"],
   ["Vault", "2-of-3 guardian approval allows one penalty-free withdrawal, then the vault locks again; 1 of 3 doesn't; revoke works"],
@@ -83,7 +93,9 @@ const LIMITS = [
   "StackUp runs on the Stellar test network with a test USDC token. Nothing here has real value.",
   "The contracts are tested but have not had an independent security audit.",
   "Gaian runs in mock mode: the on-chain transfer is real, the bank payout is simulated.",
-  "Collateral covers only one missed round per member. A member who has already received the pot and then keeps missing rounds can leave later recipients with a smaller pot. Choose circle members with that in mind.",
+  "The Stellar RPC node keeps only about 7 days of events, so older activity drops out of feeds and certificates; keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage.",
+  "A Proof of Savings certificate proves what the contracts recorded. It doesn't prove identity or creditworthiness.",
+  "Collateral covers one missed round per member. Misses beyond that become debt: the member's own pot pays it off first, and they can repay any time. But a member who has already received the pot and never repays leaves later recipients with a smaller pot; they share whatever is recovered. Choose circle members with that in mind.",
 ];
 
 const CONTRACTS = [
@@ -156,7 +168,7 @@ export default function Trust() {
 
       <section className="py-20" aria-labelledby="tests">
         <Container className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-          <SectionHeading id="tests" eyebrow="Test suite" title="19 tests, all passing">
+          <SectionHeading id="tests" eyebrow="Test suite" title="29 tests, all passing">
             Run them yourself with <code className="num text-[15px]">cargo test</code> in the contracts folder.
           </SectionHeading>
           <ul className="space-y-2">

@@ -21,7 +21,28 @@ export interface PayoutEvent {
     circle_id: number;
     recipient: string;
     round?: number;
+    /**
+     * What the recipient actually received.
+     */
     amount?: bigint;
+    /**
+     * The gross pot before debt and collateral refill.
+     */
+    pot?: bigint;
+    shortfall?: bigint;
+  };
+}
+
+/**
+ * Event: Repaid
+ */
+export interface RepaidEvent {
+  name: "Repaid";
+  data: {
+    circle_id: number;
+    member: string;
+    debt_paid?: bigint;
+    refilled?: bigint;
   };
 }
 
@@ -35,6 +56,10 @@ export interface DefaultedEvent {
     member: string;
     round?: number;
     covered?: bigint;
+    /**
+     * Part of the missed contribution added to the member's debt.
+     */
+    uncovered?: bigint;
   };
 }
 
@@ -65,8 +90,20 @@ export interface CircleInfo {
   round: number;
   round_deadline: bigint;
   round_started: bigint;
+  /**
+   * Money held for members whose pots were short (received − claimed).
+   */
+  shortfall_pool: bigint;
+  /**
+   * Total ever paid into the shortfall pool. Only grows; drives pro-rata shares.
+   */
+  shortfall_received: bigint;
   status: CircleStatus;
   token: string;
+  /**
+   * Sum of every round's shortfall.
+   */
+  total_short: bigint;
 }
 
 /**
@@ -91,7 +128,9 @@ export const CircleError = {
   16 : { message: "AlreadyClaimed" },
   17 : { message: "NothingToClaim" },
   18 : { message: "NotCreator" },
-  19 : { message: "CreatorNotMember" }
+  19 : { message: "CreatorNotMember" },
+  20 : { message: "NothingToRepay" },
+  21 : { message: "OutstandingDebt" }
 }
 
 /**
@@ -100,6 +139,10 @@ export const CircleError = {
 export interface MemberStats {
   collateral_claimed: boolean;
   collateral_left: bigint;
+  /**
+   * Missed contributions that collateral did not cover.
+   */
+  debt: bigint;
   defaulted: boolean;
   joined: boolean;
   /**
@@ -109,7 +152,15 @@ export interface MemberStats {
   late: number;
   on_time: number;
   paid_this_round: boolean;
+  /**
+   * How much below the full pot this member's own payout was.
+   */
+  pot_short: bigint;
   received_payout: boolean;
+  /**
+   * Total taken from the shortfall pool so far.
+   */
+  shortfall_claimed: bigint;
   total_contributed: bigint;
 }
 
@@ -124,6 +175,19 @@ export interface ContributedEvent {
     round?: number;
     amount?: bigint;
     on_time?: boolean;
+  };
+}
+
+/**
+ * Event: DebtSettled
+ */
+export interface DebtSettledEvent {
+  name: "DebtSettled";
+  data: {
+    circle_id: number;
+    member: string;
+    amount?: bigint;
+    debt_left?: bigint;
   };
 }
 
@@ -153,10 +217,29 @@ export enum CircleStatus {
  * Struct: PayoutRecord
  */
 export interface PayoutRecord {
+  /**
+   * The real gross pot: contributions plus collateral cover.
+   */
   amount: bigint;
+  /**
+   * Part of the pot that paid off the recipient's debt.
+   */
+  debt_settled: bigint;
   defaults: number;
+  /**
+   * What the recipient actually received.
+   */
+  net: bigint;
   recipient: string;
+  /**
+   * Part of the pot that refilled the recipient's collateral.
+   */
+  refilled: bigint;
   round: number;
+  /**
+   * Full pot (members × contribution) minus `amount`.
+   */
+  shortfall: bigint;
   time: bigint;
 }
 
@@ -208,10 +291,34 @@ export interface CircleCancelledEvent {
 }
 
 /**
+ * Event: ShortfallClaimed
+ */
+export interface ShortfallClaimedEvent {
+  name: "ShortfallClaimed";
+  data: {
+    circle_id: number;
+    member: string;
+    amount?: bigint;
+  };
+}
+
+/**
  * Event: CollateralClaimed
  */
 export interface CollateralClaimedEvent {
   name: "CollateralClaimed";
+  data: {
+    circle_id: number;
+    member: string;
+    amount?: bigint;
+  };
+}
+
+/**
+ * Event: CollateralRefilled
+ */
+export interface CollateralRefilledEvent {
+  name: "CollateralRefilled";
   data: {
     circle_id: number;
     member: string;
@@ -230,5 +337,5 @@ export interface CollateralRefundedEvent {
     amount?: bigint;
   };
 }
-    export type ContractEvent = JoinedEvent | PayoutEvent | DefaultedEvent | ContributedEvent | CircleCreatedEvent | CircleStartedEvent | CircleFinishedEvent | CircleCancelledEvent | CollateralClaimedEvent | CollateralRefundedEvent;
+    export type ContractEvent = JoinedEvent | PayoutEvent | RepaidEvent | DefaultedEvent | ContributedEvent | DebtSettledEvent | CircleCreatedEvent | CircleStartedEvent | CircleFinishedEvent | CircleCancelledEvent | ShortfallClaimedEvent | CollateralClaimedEvent | CollateralRefilledEvent | CollateralRefundedEvent;
     

@@ -1037,6 +1037,29 @@
     [],
     [
       [
+        "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+        {
+          "function": {
+            "contract_fn": {
+              "contract_address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHK3M",
+              "function_name": "claim_collateral",
+              "args": [
+                {
+                  "u32": 1
+                },
+                {
+                  "address": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4"
+                }
+              ]
+            }
+          },
+          "sub_invocations": []
+        }
+      ]
+    ],
+    [],
+    [
+      [
         "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOLZM",
         {
           "function": {
@@ -1057,6 +1080,7 @@
         }
       ]
     ],
+    [],
     [],
     []
   ],
@@ -1336,6 +1360,22 @@
                   },
                   {
                     "key": {
+                      "symbol": "shortfall_pool"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "shortfall_received"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "status"
                     },
                     "val": {
@@ -1348,6 +1388,14 @@
                     },
                     "val": {
                       "address": "CBEPDNVYXQGWB5YUBXKJWYJA7OXTZW5LFLNO5JRRGE6Z6C5OSUZPCCEL"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "total_short"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   }
                 ]
@@ -1523,6 +1571,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "debt"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "defaulted"
                     },
                     "val": {
@@ -1571,10 +1627,26 @@
                   },
                   {
                     "key": {
+                      "symbol": "pot_short"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_payout"
                     },
                     "val": {
                       "bool": true
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "shortfall_claimed"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {
@@ -1634,6 +1706,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "debt"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "defaulted"
                     },
                     "val": {
@@ -1682,10 +1762,26 @@
                   },
                   {
                     "key": {
+                      "symbol": "pot_short"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_payout"
                     },
                     "val": {
                       "bool": true
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "shortfall_claimed"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {
@@ -1732,12 +1828,20 @@
                       "symbol": "collateral_claimed"
                     },
                     "val": {
-                      "bool": false
+                      "bool": true
                     }
                   },
                   {
                     "key": {
                       "symbol": "collateral_left"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "debt"
                     },
                     "val": {
                       "i128": "0"
@@ -1793,10 +1897,26 @@
                   },
                   {
                     "key": {
+                      "symbol": "pot_short"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_payout"
                     },
                     "val": {
                       "bool": true
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "shortfall_claimed"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {
@@ -1856,6 +1976,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "debt"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "defaulted"
                     },
                     "val": {
@@ -1904,10 +2032,26 @@
                   },
                   {
                     "key": {
+                      "symbol": "pot_short"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_payout"
                     },
                     "val": {
                       "bool": true
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "shortfall_claimed"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {
@@ -1958,10 +2102,26 @@
                       },
                       {
                         "key": {
+                          "symbol": "debt_settled"
+                        },
+                        "val": {
+                          "i128": "0"
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "defaults"
                         },
                         "val": {
                           "u32": 1
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "net"
+                        },
+                        "val": {
+                          "i128": "2000000000"
                         }
                       },
                       {
@@ -1974,10 +2134,26 @@
                       },
                       {
                         "key": {
+                          "symbol": "refilled"
+                        },
+                        "val": {
+                          "i128": "0"
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "round"
                         },
                         "val": {
                           "u32": 0
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "shortfall"
+                        },
+                        "val": {
+                          "i128": "0"
                         }
                       },
                       {
@@ -2002,10 +2178,26 @@
                       },
                       {
                         "key": {
+                          "symbol": "debt_settled"
+                        },
+                        "val": {
+                          "i128": "0"
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "defaults"
                         },
                         "val": {
                           "u32": 0
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "net"
+                        },
+                        "val": {
+                          "i128": "2000000000"
                         }
                       },
                       {
@@ -2018,10 +2210,26 @@
                       },
                       {
                         "key": {
+                          "symbol": "refilled"
+                        },
+                        "val": {
+                          "i128": "0"
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "round"
                         },
                         "val": {
                           "u32": 1
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "shortfall"
+                        },
+                        "val": {
+                          "i128": "0"
                         }
                       },
                       {
@@ -2046,10 +2254,26 @@
                       },
                       {
                         "key": {
+                          "symbol": "debt_settled"
+                        },
+                        "val": {
+                          "i128": "0"
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "defaults"
                         },
                         "val": {
                           "u32": 0
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "net"
+                        },
+                        "val": {
+                          "i128": "1500000000"
                         }
                       },
                       {
@@ -2062,10 +2286,26 @@
                       },
                       {
                         "key": {
+                          "symbol": "refilled"
+                        },
+                        "val": {
+                          "i128": "500000000"
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "round"
                         },
                         "val": {
                           "u32": 2
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "shortfall"
+                        },
+                        "val": {
+                          "i128": "0"
                         }
                       },
                       {
@@ -2090,10 +2330,26 @@
                       },
                       {
                         "key": {
+                          "symbol": "debt_settled"
+                        },
+                        "val": {
+                          "i128": "0"
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "defaults"
                         },
                         "val": {
                           "u32": 0
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "net"
+                        },
+                        "val": {
+                          "i128": "2000000000"
                         }
                       },
                       {
@@ -2106,10 +2362,26 @@
                       },
                       {
                         "key": {
+                          "symbol": "refilled"
+                        },
+                        "val": {
+                          "i128": "0"
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "round"
                         },
                         "val": {
                           "u32": 3
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "shortfall"
+                        },
+                        "val": {
+                          "i128": "0"
                         }
                       },
                       {
@@ -2215,26 +2487,6 @@
               "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4",
               "key": {
                 "ledger_key_nonce": {
-                  "nonce": "2891388370666955040"
-                }
-              },
-              "durability": "temporary",
-              "val": "void"
-            }
-          },
-          "ext": "v0"
-        },
-        "live_until": 6311999
-      },
-      {
-        "entry": {
-          "last_modified_ledger_seq": 0,
-          "data": {
-            "contract_data": {
-              "ext": "v0",
-              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4",
-              "key": {
-                "ledger_key_nonce": {
                   "nonce": "4270020994084947596"
                 }
               },
@@ -2312,10 +2564,30 @@
           "data": {
             "contract_data": {
               "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAITA4",
+              "key": {
+                "ledger_key_nonce": {
+                  "nonce": "8375915698557174338"
+                }
+              },
+              "durability": "temporary",
+              "val": "void"
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 6311999
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
               "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAK3IM",
               "key": {
                 "ledger_key_nonce": {
-                  "nonce": "1690253666352074432"
+                  "nonce": "2891388370666955040"
                 }
               },
               "durability": "temporary",
@@ -2416,6 +2688,26 @@
               "key": {
                 "ledger_key_nonce": {
                   "nonce": "7270604957039011794"
+                }
+              },
+              "durability": "temporary",
+              "val": "void"
+            }
+          },
+          "ext": "v0"
+        },
+        "live_until": 6311999
+      },
+      {
+        "entry": {
+          "last_modified_ledger_seq": 0,
+          "data": {
+            "contract_data": {
+              "ext": "v0",
+              "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMDR4",
+              "key": {
+                "ledger_key_nonce": {
+                  "nonce": "1690253666352074432"
                 }
               },
               "durability": "temporary",

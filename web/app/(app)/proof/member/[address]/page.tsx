@@ -9,6 +9,7 @@ import { Certificate, CertificateActions, UseCases, type VerifiedTx } from "@/co
 import { EmptyState } from "@/components/empty-state";
 import { Skeleton } from "@/components/ui/misc";
 import { CIRCLE_CONTRACT_ID, isConfigured, knownName, PERSONAS } from "@/lib/config";
+import { memberMoney } from "@/lib/circle-utils";
 import { formatDate, formatNumber, formatUnits, shortAddress } from "@/lib/format";
 import { loadCircle, loadVault, useEvents } from "@/lib/queries";
 import { savingsSeries, totalsFor } from "@/lib/savings";
@@ -47,6 +48,17 @@ export default function MemberProofPage() {
         out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · round ${(e.data.round ?? 0) + 1} paid${e.data.on_time === false ? " (late)" : " on time"}`, amount: `${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
       else if (e.contract === "circle" && e.name === "Payout" && e.data.recipient === address)
         out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · payout received`, amount: `+${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
+      else if (e.contract === "circle" && e.name === "Defaulted" && e.data.member === address) {
+        const unc = e.data.uncovered ?? BigInt(0);
+        out.push({
+          hash: e.txHash,
+          time: e.time,
+          label: `${cname(e.data.circle_id)} · round ${(e.data.round ?? 0) + 1} missed${unc > BigInt(0) ? `, ${formatUnits(unc)} USDC added to debt` : ", covered by collateral"}`,
+        });
+      } else if (e.contract === "circle" && e.name === "Repaid" && e.data.member === address)
+        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · debt repaid`, amount: `${formatUnits((e.data.debt_paid ?? BigInt(0)) + (e.data.refilled ?? BigInt(0)))} USDC` });
+      else if (e.contract === "circle" && e.name === "DebtSettled" && e.data.member === address)
+        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · debt paid from own pot`, amount: `${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
       else if (e.contract === "circle" && e.name === "Joined" && e.data.member === address)
         out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · joined, collateral locked`, amount: `${formatUnits(e.data.collateral ?? BigInt(0))} USDC` });
       else if (e.contract === "circle" && e.name === "CircleFinished" && joinedCircles.has(e.data.circle_id))
@@ -57,6 +69,28 @@ export default function MemberProofPage() {
     }
     return out;
   }, [events.data, address, vaultIds, data.data]);
+
+  // The payment record never hides debt: it reads straight from contract storage, not from events.
+  const record = useMemo(() => {
+    const items: Array<{ tone: "ok" | "warn" | "bad"; text: string }> = [];
+    let missed = 0;
+    let onTime = 0;
+    for (const b of data.data?.circles ?? []) {
+      const money = memberMoney(b, address);
+      const m = b.members[address];
+      if (!money || !m) continue;
+      missed += money.missed;
+      onTime += m.on_time;
+      if (money.debt > BigInt(0)) items.push({ tone: "bad", text: `Owes ${formatUnits(money.debt)} USDC to ${b.circle.name} #${b.circle.id}` });
+    }
+    const late = Math.max(0, totals.late - missed);
+    items.push({
+      tone: missed ? "warn" : "ok",
+      text: `${onTime} ${onTime === 1 ? "payment" : "payments"} on time · ${late} late · ${missed} missed`,
+    });
+    if (!items.some((i) => i.tone === "bad")) items.push({ tone: "ok", text: "No outstanding debt to any circle" });
+    return { title: "Payment record", items };
+  }, [data.data, address, totals.late]);
 
   if (!valid) return <EmptyState title="That's not a Stellar address" text="Proof links look like /proof/member/G…" />;
   if (data.isLoading)
@@ -100,6 +134,7 @@ export default function MemberProofPage() {
         txs={txs}
         contractId={CIRCLE_CONTRACT_ID}
         contractLabel="Circle contract"
+        record={record}
       />
       <UseCases />
     </div>

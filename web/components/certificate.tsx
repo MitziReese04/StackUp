@@ -1,13 +1,14 @@
 "use client";
 
 import { toPng } from "html-to-image";
-import { BadgeCheck, Check, Copy, Download, ExternalLink, Printer, QrCode } from "lucide-react";
+import { BadgeCheck, Check, Copy, Download, ExternalLink, Printer, QrCode, TriangleAlert } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { EXPERT_URL } from "@/lib/config";
 import { formatDate, formatNumber } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { SeriesPoint } from "@/lib/savings";
 import { useCopy } from "./address";
 import { LogoMark } from "./logo";
@@ -105,6 +106,7 @@ export function Certificate({
   txs,
   contractId,
   contractLabel,
+  record,
 }: {
   certRef: React.RefObject<HTMLDivElement | null>;
   kicker: string;
@@ -116,6 +118,8 @@ export function Certificate({
   txs: VerifiedTx[];
   contractId: string;
   contractLabel: string;
+  /** Payment record lines (debts, missed rounds, repayments). Shown inside the certificate so exports include them. */
+  record?: { title: string; items: Array<{ tone: "ok" | "warn" | "bad"; text: string }> };
 }) {
   return (
     <div
@@ -149,6 +153,26 @@ export function Certificate({
           </div>
         ))}
       </dl>
+
+      {record && (
+        <div className="relative mt-6">
+          <p className="label-micro mb-2 text-n-500">{record.title}</p>
+          <ul className="space-y-1.5 rounded-[16px] border border-jade-200 bg-paper px-4 py-3">
+            {record.items.map((it) => (
+              <li
+                key={it.text}
+                className={cn(
+                  "flex items-start gap-2 text-small font-semibold",
+                  it.tone === "bad" ? "text-coral-700" : it.tone === "warn" ? "text-amber-700" : "text-jade-800",
+                )}
+              >
+                {it.tone === "ok" ? <BadgeCheck className="mt-0.5 size-4 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />}
+                {it.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="relative mt-8">
         <p className="label-micro mb-2 text-n-500">Savings over time</p>
