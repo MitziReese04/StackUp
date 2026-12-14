@@ -139,6 +139,8 @@ function circleRow(e: CircleChainEvent, all: ChainEvent[], r: Resolved, viewer?:
       const refunds = n === 0 ? "nobody had joined yet" : `collateral returned to ${n} ${n === 1 ? "member" : "members"}`;
       return { ...base, kind: "cancel", title: `${name} was cancelled · ${refunds}` };
     }
+    default:
+      return null;
   }
 }
 
