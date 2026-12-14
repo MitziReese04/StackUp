@@ -4,7 +4,9 @@ import { CalendarClock, Coins, ShieldCheck, Users } from "lucide-react";
 import { useState } from "react";
 import { Slider } from "@/components/ui/misc";
 import { formatNumber } from "@/lib/format";
+import { RateTag } from "@/components/rate-tag";
 import { CURRENCIES, type Currency, formatLocal } from "@/lib/rates";
+import { useRates } from "@/lib/use-rates";
 import { cn } from "@/lib/utils";
 import { TryDemoButton } from "./cta";
 
@@ -20,6 +22,7 @@ export function CircleCalculator() {
   const [contribution, setContribution] = useState(50);
   const [periodId, setPeriodId] = useState<(typeof PERIODS)[number]["id"]>("month");
   const [currency, setCurrency] = useState<Currency>("PHP");
+  const { rates } = useRates();
 
   const period = PERIODS.find((p) => p.id === periodId)!;
   const pot = members * contribution;
@@ -116,7 +119,7 @@ export function CircleCalculator() {
             <span className="num">{formatNumber(pot, 0)}</span> <span className="text-h3 text-white/70">USDC</span>
           </p>
           <p className="num mt-1 text-small text-white/70">
-            ≈ {formatLocal(pot, currency)} <span className="text-white/50">(demo rate)</span>
+            ≈ {formatLocal(pot, currency, rates)} <RateTag currency={currency} parens className="text-white/50 hover:text-white" />
           </p>
 
           <ul className="mt-7 space-y-4">
