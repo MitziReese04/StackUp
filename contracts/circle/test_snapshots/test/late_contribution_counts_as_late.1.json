@@ -517,6 +517,22 @@
                   },
                   {
                     "key": {
+                      "symbol": "shortfall_pool"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "shortfall_received"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "status"
                     },
                     "val": {
@@ -529,6 +545,14 @@
                     },
                     "val": {
                       "address": "CBEPDNVYXQGWB5YUBXKJWYJA7OXTZW5LFLNO5JRRGE6Z6C5OSUZPCCEL"
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "total_short"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   }
                 ]
@@ -642,6 +666,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "debt"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "defaulted"
                     },
                     "val": {
@@ -690,10 +722,26 @@
                   },
                   {
                     "key": {
+                      "symbol": "pot_short"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_payout"
                     },
                     "val": {
                       "bool": false
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "shortfall_claimed"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {
@@ -753,6 +801,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "debt"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "defaulted"
                     },
                     "val": {
@@ -801,10 +857,26 @@
                   },
                   {
                     "key": {
+                      "symbol": "pot_short"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "received_payout"
                     },
                     "val": {
                       "bool": false
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "shortfall_claimed"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {

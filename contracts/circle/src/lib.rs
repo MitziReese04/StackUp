@@ -7,8 +7,13 @@
 //! * Each round every member contributes once; the full pot goes to `members[round]`.
 //! * `payout` can be called by anyone once everybody has paid or the round deadline passed.
 //!   Missing contributions are covered by the member's collateral and the member is marked
-//!   as defaulted.
-//! * After the last round, members who never defaulted reclaim their collateral.
+//!   as defaulted. Whatever collateral can't cover becomes the member's `debt`, and the round's
+//!   pot is recorded as short.
+//! * A recipient's pot first pays off their debt (into the circle's shortfall pool), then
+//!   refills their collateral to one contribution; they receive the rest. Members can also
+//!   `repay` at any time.
+//! * After the last round, members without debt reclaim their collateral, and members whose
+//!   pots were short claim a pro-rata share of the shortfall pool.
 //! * While forming, the creator can cancel the circle; everyone who joined gets their
 //!   collateral back.
 
@@ -49,6 +54,8 @@ pub enum CircleError {
     NothingToClaim = 17,
     NotCreator = 18,
     CreatorNotMember = 19,
+    NothingToRepay = 20,
+    OutstandingDebt = 21,
 }
 
 #[contracttype]
@@ -83,6 +90,12 @@ pub struct CircleInfo {
     pub created_at: u64,
     /// Recipient of the current round (None while forming / after finishing).
     pub recipient: Option<Address>,
+    /// Money held for members whose pots were short (received − claimed).
+    pub shortfall_pool: i128,
+    /// Total ever paid into the shortfall pool. Only grows; drives pro-rata shares.
+    pub shortfall_received: i128,
+    /// Sum of every round's shortfall.
+    pub total_short: i128,
 }
 
 #[contracttype]
@@ -99,6 +112,12 @@ pub struct MemberStats {
     pub collateral_claimed: bool,
     pub received_payout: bool,
     pub total_contributed: i128,
+    /// Missed contributions that collateral did not cover.
+    pub debt: i128,
+    /// How much below the full pot this member's own payout was.
+    pub pot_short: i128,
+    /// Total taken from the shortfall pool so far.
+    pub shortfall_claimed: i128,
 }
 
 #[contracttype]
@@ -106,9 +125,18 @@ pub struct MemberStats {
 pub struct PayoutRecord {
     pub round: u32,
     pub recipient: Address,
+    /// The real gross pot: contributions plus collateral cover.
     pub amount: i128,
     pub time: u64,
     pub defaults: u32,
+    /// Full pot (members × contribution) minus `amount`.
+    pub shortfall: i128,
+    /// Part of the pot that paid off the recipient's debt.
+    pub debt_settled: i128,
+    /// Part of the pot that refilled the recipient's collateral.
+    pub refilled: i128,
+    /// What the recipient actually received.
+    pub net: i128,
 }
 
 #[contracttype]
@@ -172,7 +200,11 @@ pub struct Payout {
     #[topic]
     pub recipient: Address,
     pub round: u32,
+    /// What the recipient actually received.
     pub amount: i128,
+    /// The gross pot before debt and collateral refill.
+    pub pot: i128,
+    pub shortfall: i128,
 }
 
 #[contractevent]
@@ -184,6 +216,8 @@ pub struct Defaulted {
     pub member: Address,
     pub round: u32,
     pub covered: i128,
+    /// Part of the missed contribution added to the member's debt.
+    pub uncovered: i128,
 }
 
 #[contractevent]
@@ -219,6 +253,48 @@ pub struct CircleCancelled {
     #[topic]
     pub circle_id: u32,
     pub refunded: u32,
+    pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DebtSettled {
+    #[topic]
+    pub circle_id: u32,
+    #[topic]
+    pub member: Address,
+    pub amount: i128,
+    pub debt_left: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CollateralRefilled {
+    #[topic]
+    pub circle_id: u32,
+    #[topic]
+    pub member: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Repaid {
+    #[topic]
+    pub circle_id: u32,
+    #[topic]
+    pub member: Address,
+    pub debt_paid: i128,
+    pub refilled: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ShortfallClaimed {
+    #[topic]
+    pub circle_id: u32,
+    #[topic]
+    pub member: Address,
     pub amount: i128,
 }
 
@@ -265,6 +341,28 @@ fn empty_member() -> MemberStats {
         collateral_claimed: false,
         received_payout: false,
         total_contributed: 0,
+        debt: 0,
+        pot_short: 0,
+        shortfall_claimed: 0,
+    }
+}
+
+/// Pro-rata share of the shortfall pool still owed to `m` (0 when nothing was short).
+fn shortfall_claimable(c: &CircleInfo, m: &MemberStats) -> i128 {
+    if c.total_short <= 0 || m.pot_short <= 0 {
+        return 0;
+    }
+    let share = c.shortfall_received * m.pot_short / c.total_short;
+    let entitled = if share < m.pot_short {
+        share
+    } else {
+        m.pot_short
+    };
+    let claimable = entitled - m.shortfall_claimed;
+    if claimable > 0 {
+        claimable
+    } else {
+        0
     }
 }
 
@@ -382,6 +480,9 @@ impl CircleContract {
             paid_count: 0,
             created_at: env.ledger().timestamp(),
             recipient: None,
+            shortfall_pool: 0,
+            shortfall_received: 0,
+            total_short: 0,
         };
         save_circle(&env, &circle);
 
@@ -516,7 +617,9 @@ impl CircleContract {
             } else {
                 m.collateral_left
             };
+            let uncovered = c.contribution - covered;
             m.collateral_left -= covered;
+            m.debt += uncovered;
             m.defaulted = true;
             m.late += 1;
             m.last_paid_round = c.round + 1;
@@ -528,21 +631,55 @@ impl CircleContract {
                 member: addr.clone(),
                 round: c.round,
                 covered,
+                uncovered,
             }
             .publish(&env);
         }
 
         let recipient = c.members.get_unchecked(c.round);
-        let amount = c.pot;
-        if amount > 0 {
+        let gross = c.pot;
+        let shortfall = c.contribution * (n as i128) - gross;
+        let mut rm = load_member(&env, circle_id, &recipient);
+        rm.received_payout = true;
+        rm.pot_short += shortfall;
+        c.total_short += shortfall;
+
+        // 1. The pot pays off the recipient's debt first, into the shortfall pool.
+        let settled = if rm.debt < gross { rm.debt } else { gross };
+        if settled > 0 {
+            rm.debt -= settled;
+            c.shortfall_pool += settled;
+            c.shortfall_received += settled;
+            DebtSettled {
+                circle_id,
+                member: recipient.clone(),
+                amount: settled,
+                debt_left: rm.debt,
+            }
+            .publish(&env);
+        }
+        // 2. Then it refills their collateral to one contribution.
+        let missing = c.contribution - rm.collateral_left;
+        let left = gross - settled;
+        let refill = if missing < left { missing } else { left };
+        if refill > 0 {
+            rm.collateral_left += refill;
+            CollateralRefilled {
+                circle_id,
+                member: recipient.clone(),
+                amount: refill,
+            }
+            .publish(&env);
+        }
+        // 3. The recipient receives the rest.
+        let net = gross - settled - refill;
+        if net > 0 {
             token::Client::new(&env, &c.token).transfer(
                 &env.current_contract_address(),
                 &recipient,
-                &amount,
+                &net,
             );
         }
-        let mut rm = load_member(&env, circle_id, &recipient);
-        rm.received_payout = true;
         save_member(&env, circle_id, &recipient, &rm);
 
         let pkey = DataKey::Payouts(circle_id);
@@ -554,9 +691,13 @@ impl CircleContract {
         payouts.push_back(PayoutRecord {
             round: c.round,
             recipient: recipient.clone(),
-            amount,
+            amount: gross,
             time: now,
             defaults,
+            shortfall,
+            debt_settled: settled,
+            refilled: refill,
+            net,
         });
         env.storage().persistent().set(&pkey, &payouts);
         bump(&env, &pkey);
@@ -565,7 +706,9 @@ impl CircleContract {
             circle_id,
             recipient,
             round: c.round,
-            amount,
+            amount: net,
+            pot: gross,
+            shortfall,
         }
         .publish(&env);
 
@@ -582,10 +725,12 @@ impl CircleContract {
         save_circle(&env, &with_recipient(c));
     }
 
-    /// Return the collateral of a member who never defaulted, once the circle is finished.
-    pub fn claim_collateral(env: Env, circle_id: u32, member: Address) {
+    /// Once the circle is finished, pay a member without debt their remaining collateral plus
+    /// their pro-rata share of the shortfall pool. Can be called again if the pool grows later
+    /// (when someone repays). Returns the amount paid.
+    pub fn claim_collateral(env: Env, circle_id: u32, member: Address) -> i128 {
         member.require_auth();
-        let c = load_circle(&env, circle_id);
+        let mut c = load_circle(&env, circle_id);
         if c.status != CircleStatus::Finished {
             panic_with_error!(&env, CircleError::NotFinished);
         }
@@ -594,31 +739,101 @@ impl CircleContract {
         if !m.joined {
             panic_with_error!(&env, CircleError::NotJoined);
         }
-        if m.defaulted {
-            panic_with_error!(&env, CircleError::MemberDefaulted);
+        if m.debt > 0 {
+            panic_with_error!(&env, CircleError::OutstandingDebt);
         }
-        if m.collateral_claimed {
-            panic_with_error!(&env, CircleError::AlreadyClaimed);
-        }
-        let amount = m.collateral_left;
-        if amount <= 0 {
+
+        let collateral = if m.collateral_claimed {
+            0
+        } else {
+            m.collateral_left
+        };
+        let share = shortfall_claimable(&c, &m);
+        if collateral <= 0 && share <= 0 {
+            if m.collateral_claimed {
+                panic_with_error!(&env, CircleError::AlreadyClaimed);
+            }
             panic_with_error!(&env, CircleError::NothingToClaim);
         }
-        m.collateral_claimed = true;
-        m.collateral_left = 0;
+
+        if collateral > 0 {
+            m.collateral_claimed = true;
+            m.collateral_left = 0;
+        }
+        if share > 0 {
+            m.shortfall_claimed += share;
+            c.shortfall_pool -= share;
+        }
         save_member(&env, circle_id, &member, &m);
+        save_circle(&env, &c);
 
         token::Client::new(&env, &c.token).transfer(
             &env.current_contract_address(),
             &member,
-            &amount,
+            &(collateral + share),
         );
-        CollateralClaimed {
+        if collateral > 0 {
+            CollateralClaimed {
+                circle_id,
+                member: member.clone(),
+                amount: collateral,
+            }
+            .publish(&env);
+        }
+        if share > 0 {
+            ShortfallClaimed {
+                circle_id,
+                member,
+                amount: share,
+            }
+            .publish(&env);
+        }
+        collateral + share
+    }
+
+    /// Pay off all debt into the shortfall pool and, while the circle is active, refill
+    /// collateral to one contribution. Returns the total paid.
+    pub fn repay(env: Env, circle_id: u32, member: Address) -> i128 {
+        member.require_auth();
+        let mut c = load_circle(&env, circle_id);
+        if c.status != CircleStatus::Active && c.status != CircleStatus::Finished {
+            panic_with_error!(&env, CircleError::NotActive);
+        }
+        require_member(&env, &c, &member);
+        let mut m = load_member(&env, circle_id, &member);
+        if !m.joined {
+            panic_with_error!(&env, CircleError::NotJoined);
+        }
+        let debt_paid = m.debt;
+        let refilled = if c.status == CircleStatus::Active {
+            c.contribution - m.collateral_left
+        } else {
+            0
+        };
+        let total = debt_paid + refilled;
+        if total <= 0 {
+            panic_with_error!(&env, CircleError::NothingToRepay);
+        }
+
+        token::Client::new(&env, &c.token).transfer(
+            &member,
+            env.current_contract_address(),
+            &total,
+        );
+        m.debt = 0;
+        m.collateral_left += refilled;
+        c.shortfall_pool += debt_paid;
+        c.shortfall_received += debt_paid;
+        save_member(&env, circle_id, &member, &m);
+        save_circle(&env, &c);
+        Repaid {
             circle_id,
             member,
-            amount,
+            debt_paid,
+            refilled,
         }
         .publish(&env);
+        total
     }
 
     /// Cancel a circle that is still forming. Only the creator can do this. Everyone who
