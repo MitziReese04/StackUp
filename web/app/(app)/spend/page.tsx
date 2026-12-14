@@ -17,7 +17,7 @@ import { EXPERT_URL } from "@/lib/config";
 import { formatDate, formatRelative, formatUnits, toUnits } from "@/lib/format";
 import { gaian, type GaianAccount, type GaianOrder, type GaianQuote, type OrderStatus, type SampleQr, type SourceAsset } from "@/lib/gaian";
 import { useBalance, useMyVaults, type VaultInfo } from "@/lib/queries";
-import { formatFiat } from "@/lib/rates";
+import { formatFiat, rateAge, type XlmCheck } from "@/lib/rates";
 import { vaultClient } from "@/lib/stellar";
 import { useMe, type Me } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -383,10 +383,13 @@ function QuoteCard({
         </p>
       )}
       {payWith === "XLM" && (
-        <p className="text-small text-muted">
-          You pay in XLM. Stellar&apos;s exchange converts it so Gaian receives exactly this USDC; the most XLM it can cost is
-          fixed when you confirm.
-        </p>
+        <>
+          <OracleCheck usdc={quote.totalInToken} />
+          <p className="text-small text-muted">
+            You pay in XLM. Stellar&apos;s exchange converts it so Gaian receives exactly this USDC; the most XLM it can cost is
+            fixed when you confirm.
+          </p>
+        </>
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
         <Button variant="ghost" onClick={onBack}>
@@ -403,6 +406,82 @@ function QuoteCard({
         )}
       </div>
     </Card>
+  );
+}
+
+const fmtXlm = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n < 100 ? 2 : 0 });
+
+/** Fair-price check for XLM payments: Reflector's oracle price vs what Stellar's exchange charges right now. Never blocks paying. */
+function OracleCheck({ usdc }: { usdc: string }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["xlm-check", usdc],
+    queryFn: async (): Promise<XlmCheck | null> => {
+      try {
+        const res = await fetch(`/api/rates/xlm-check?amount=${encodeURIComponent(usdc)}`, { cache: "no-store" });
+        return res.ok ? ((await res.json()) as XlmCheck) : null;
+      } catch {
+        return null;
+      }
+    },
+    refetchInterval: 30_000,
+    retry: false,
+  });
+
+  const oracle = data?.oracle;
+  const diff = data?.diffPct ?? null;
+  const fair = diff !== null && Math.abs(diff) <= 3;
+  const over = diff !== null && diff > 3;
+
+  return (
+    <div className={cn("space-y-2 rounded-[16px] border p-4 text-small", over ? "border-amber-500/60 bg-amber-500/10" : "border-line")}>
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex items-center gap-1.5 font-semibold text-ink">
+          <ShieldCheck className="size-4 text-primary" aria-hidden /> Fair-price check
+        </p>
+        {data?.feed && (
+          <a
+            href={`${EXPERT_URL}/contract/${data.feed}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-[11px] text-muted underline decoration-dotted underline-offset-2 hover:text-primary"
+          >
+            Reflector oracle <ExternalLink className="size-3" aria-hidden />
+          </a>
+        )}
+      </div>
+      {isLoading ? (
+        <Skeleton className="h-10 w-full" />
+      ) : (
+        <dl className="num space-y-1">
+          <div className="flex justify-between gap-3">
+            <dt className="font-sans text-ink-2">
+              At the oracle price
+              {oracle && (
+                <span className="block text-[11px] text-muted">
+                  1 XLM = ${oracle.xlmUsd.toFixed(4)} · {rateAge(oracle.timestamp)}
+                </span>
+              )}
+            </dt>
+            <dd>{oracle ? `≈ ${fmtXlm(oracle.xlmNeeded)} XLM` : "unavailable"}</dd>
+          </div>
+          <div className="flex justify-between gap-3">
+            <dt className="font-sans text-ink-2">On Stellar&apos;s exchange now</dt>
+            <dd>{data?.dexXlm ? `≈ ${fmtXlm(data.dexXlm)} XLM` : "unavailable"}</dd>
+          </div>
+        </dl>
+      )}
+      {!isLoading && (
+        <p role={over ? "alert" : undefined} className={cn(over ? "text-amber-700 dark:text-amber-500" : "text-muted")}>
+          {diff === null
+            ? "Couldn't compare prices right now. You can still pay; the most XLM it can cost is fixed when you confirm."
+            : fair
+              ? "Within 3% of the oracle price: a fair rate."
+              : over
+                ? `The exchange charges ${Math.round(diff)}% more XLM than the oracle price. You'd pay above market.`
+                : `The exchange charges ${Math.round(-diff)}% less XLM than the oracle price. Testnet's exchange isn't a real market; on mainnet this check flags overpaying.`}
+        </p>
+      )}
+    </div>
   );
 }
 

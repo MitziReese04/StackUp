@@ -632,3 +632,8 @@ export async function getKycUrl(address: string): Promise<{ url: string }> {
   if (!/^https:\/\//.test(url)) throw new HttpError(502, "Gaian didn't return a verification link.");
   return { url };
 }
+
+/** The asset ("CODE:ISSUER") an XLM-funded order delivers: Circle testnet USDC in live mode, StackUp test USDC in mock. */
+export function deliveryAsset(): string {
+  return GAIAN_MODE === "live" ? LIVE.settlementAsset : `${MOCK_TOKEN_CODE}:${MOCK_TOKEN_ISSUER}`;
+}

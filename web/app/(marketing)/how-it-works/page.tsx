@@ -86,7 +86,7 @@ const WAYS_OUT = [
 const SPEND_STEPS = [
   ["Choose the source", "An unlocked vault or your wallet balance. Locked money can't be spent."],
   ["Scan the QR", "Use your camera on a QR Ph or VietQR code, or pick one of the sample codes."],
-  ["Check the quote", "See the merchant, bank, amount in pesos or dong, rate, fee and total in USDC. Quotes last 30 seconds."],
+  ["Check the quote", "See the merchant, bank, amount in pesos or dong, rate, fee and total in USDC. Paying with XLM? A fair-price check compares Reflector's oracle price with Stellar's exchange."],
   ["Pay", "Confirm and watch the order go from pending to processing to paid in local currency."],
 ];
 
@@ -308,6 +308,11 @@ export default function HowItWorks() {
             By default Gaian runs in mock mode: the USDC transfer to the settlement account is real on testnet, the bank
             payout is simulated. In live mode StackUp uses Gaian&apos;s sandbox: Gaian prepares the Stellar testnet payment,
             StackUp checks it, and you sign it, paying in XLM or Circle&apos;s testnet USDC.
+          </p>
+          <p className="mt-3 text-small text-muted">
+            Local-currency amounts across StackUp use live USD, EUR and CHF rates from Reflector&apos;s price oracles on
+            Stellar, marked with their age. Reflector has no peso, dong or dirham feed, so those amounts use a fixed rate
+            labelled &ldquo;demo rate&rdquo;.
           </p>
         </Container>
       </section>
