@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Camera, Check, CircleCheck, Landmark, Lock, LockOpen, RefreshCw, ScanLine, Timer, Wallet } from "lucide-react";
+import { ArrowLeft, Camera, Check, CircleAlert, CircleCheck, Coins, ExternalLink, Landmark, Lock, LockOpen, RefreshCw, ScanLine, ShieldCheck, Timer, Wallet } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useEffect, useState } from "react";
 import { Amount } from "@/components/amount";
@@ -15,14 +15,17 @@ import { WizardSteps } from "@/components/wizard";
 import { useNow } from "@/lib/circle-utils";
 import { EXPERT_URL } from "@/lib/config";
 import { formatDate, formatRelative, formatUnits, toUnits } from "@/lib/format";
-import { gaian, type GaianOrder, type GaianQuote, type OrderStatus, type SampleQr } from "@/lib/gaian";
+import { gaian, type GaianAccount, type GaianOrder, type GaianQuote, type OrderStatus, type SampleQr, type SourceAsset } from "@/lib/gaian";
 import { useBalance, useMyVaults, type VaultInfo } from "@/lib/queries";
 import { formatFiat } from "@/lib/rates";
-import { tokenTransfer, vaultClient } from "@/lib/stellar";
-import { useMe } from "@/lib/store";
+import { vaultClient } from "@/lib/stellar";
+import { useMe, type Me } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-type Source = { kind: "wallet" } | { kind: "vault"; vault: VaultInfo };
+/** Mock: StackUp test USDC from the wallet or an unlocked vault. Live (Gaian sandbox): Circle's testnet USDC, or XLM converted on the DEX. */
+type Source = { kind: "wallet" } | { kind: "vault"; vault: VaultInfo } | { kind: "gaian-usdc" } | { kind: "xlm" };
+
+const sourceAsset = (s: Source): SourceAsset => (s.kind === "xlm" ? "XLM" : "USDC");
 
 export default function SpendPage() {
   const me = useMe()!;
@@ -42,8 +45,22 @@ export default function SpendPage() {
   const vaults = useMyVaults(me.address);
   const samples = useQuery({ queryKey: ["gaian-samples"], queryFn: gaian.samples, staleTime: Infinity });
   const mode = samples.data?.mode ?? "mock";
+  const account = useQuery({
+    queryKey: ["gaian-account", me.address],
+    queryFn: () => gaian.account(me.address),
+    enabled: mode === "live",
+    refetchInterval: 15_000,
+  });
 
-  const available = source?.kind === "vault" ? source.vault.balance : (balance.data ?? BigInt(0));
+  // null = not comparable (XLM: the exact XLM cost is fixed when the order is placed)
+  const available: bigint | null =
+    source?.kind === "vault"
+      ? source.vault.balance
+      : source?.kind === "gaian-usdc"
+        ? (toUnits(account.data?.balances?.usdc ?? "0") ?? BigInt(0))
+        : source?.kind === "xlm"
+          ? null
+          : (balance.data ?? BigInt(0));
 
   const fetchQuote = async () => {
     if (!qr) return;
@@ -67,21 +84,30 @@ export default function SpendPage() {
 
   const pay = () => {
     if (!quote || !source) return;
+    const asset = sourceAsset(source);
     run({
       title: `Pay ${formatFiat(quote.fiatAmount, quote.fiatCurrency)} via Gaian`,
       kind: source.kind === "vault" ? "vault" : "token",
-      amount: { units: toUnits(quote.totalInToken) ?? BigInt(0), caption: "Total in USDC" },
+      amount: {
+        units: toUnits(quote.totalInToken) ?? BigInt(0),
+        caption: asset === "XLM" ? "USDC delivered · paid in XLM" : "Total in USDC",
+      },
       action: async (h) => {
-        const o = await gaian.placeOrder({ quoteId: quote.quoteId, walletAddress: h.address });
-        const units = toUnits(o.amountInToken);
-        if (!units) throw new Error("Invalid order amount");
+        // A vault withdrawal must land before the order: the payment transaction is built on the
+        // account's next sequence number.
         if (source.kind === "vault") {
+          const units = toUnits(quote.totalInToken);
+          if (!units) throw new Error("Invalid quote amount");
           await h.send(() => vaultClient(h.address).withdraw({ vault_id: source.vault.id, amount: units }));
         }
-        const { hash } = await h.send(() => tokenTransfer(h.address, o.settlementAddress, units, h.sign));
-        const confirmed = await gaian.confirmPayment(o.orderId, hash);
-        setOrder({ ...confirmed, txHash: hash });
-        return confirmed;
+        h.setStep("preparing");
+        const o = await gaian.placeOrder({ quoteId: quote.quoteId, walletAddress: h.address, sourceAsset: asset });
+        if (!o.payment) throw new Error("Gaian didn't return a payment to sign.");
+        // Our server already checked this transaction: testnet, your account, the order's address, asset, amount and memo.
+        const { hash } = await h.sendXdr(o.payment.xdr);
+        const verified = await gaian.verify(o.orderId, hash);
+        setOrder({ ...verified, txHash: hash });
+        return verified;
       },
       successTitle: "Payment sent to Gaian",
       successText: "Gaian is paying the merchant in local currency now.",
@@ -94,15 +120,24 @@ export default function SpendPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-h1 font-bold text-heading">Spend</h1>
-          <p className="text-ink-2">Pay any VietQR or QR Ph code from your unlocked savings.</p>
+          <p className="text-ink-2">
+            {mode === "live"
+              ? "Pay a VietQR or QR Ph code through Gaian, from your wallet's XLM or Circle testnet USDC."
+              : "Pay any VietQR or QR Ph code from your wallet or unlocked vault savings."}
+          </p>
         </div>
-        {mode === "mock" && <Chip tone="amber">Mock mode</Chip>}
+        {mode === "mock" ? <Chip tone="amber">Mock mode</Chip> : <Chip tone="sky">Gaian sandbox · testnet</Chip>}
       </div>
+      {mode === "live" && <GaianStatus me={me} account={account.data} loading={account.isLoading} />}
       <WizardSteps steps={["Source", "Scan", "Quote", "Paid"]} current={step} />
 
       {step === 0 && (
         <Card className="space-y-3">
           <h2 className="text-h3 font-semibold text-heading">Pay from</h2>
+          {mode === "live" ? (
+            <LiveSources account={account.data} source={source} setSource={setSource} />
+          ) : (
+          <>
           <SourceOption
             active={source?.kind === "wallet"}
             onClick={() => setSource({ kind: "wallet" })}
@@ -127,6 +162,8 @@ export default function SpendPage() {
             );
           })}
           <p className="text-small text-muted">Only unlocked savings can be spent — locked vaults stay locked.</p>
+          </>
+          )}
           <div className="flex justify-end pt-2">
             <Button disabled={!source} onClick={() => setStep(1)}>
               Continue
@@ -208,6 +245,7 @@ export default function SpendPage() {
         <QuoteCard
           quote={quote}
           available={available}
+          payWith={source ? sourceAsset(source) : "USDC"}
           busy={busy}
           onBack={() => setStep(1)}
           onRefresh={fetchQuote}
@@ -268,6 +306,7 @@ function SourceOption({
 function QuoteCard({
   quote,
   available,
+  payWith,
   busy,
   onBack,
   onRefresh,
@@ -275,7 +314,8 @@ function QuoteCard({
   onPay,
 }: {
   quote: GaianQuote;
-  available: bigint;
+  available: bigint | null;
+  payWith: SourceAsset;
   busy: boolean;
   onBack: () => void;
   onRefresh: () => void;
@@ -290,7 +330,7 @@ function QuoteCard({
   const secs = Math.max(0, Math.ceil(msLeft / 1000));
   const expired = secs <= 0;
   const total = toUnits(quote.totalInToken) ?? BigInt(0);
-  const short = total > available;
+  const short = available !== null && total > available;
 
   return (
     <Card className="space-y-5">
@@ -303,7 +343,7 @@ function QuoteCard({
           )}
           aria-live="polite"
         >
-          <Timer className="size-4" /> {expired ? "Expired" : `0:${String(secs).padStart(2, "0")}`}
+          <Timer className="size-4" /> {expired ? "Expired" : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`}
         </span>
       </div>
       <div className="flex items-center gap-3 rounded-[16px] bg-surface-2 p-4">
@@ -327,8 +367,8 @@ function QuoteCard({
           <dd>1 USDC = {quote.rate.toLocaleString()} {quote.fiatCurrency}</dd>
         </div>
         <div className="flex justify-between">
-          <dt className="font-sans text-ink-2">Bank fee</dt>
-          <dd>{formatFiat(quote.fee, quote.fiatCurrency)}</dd>
+          <dt className="font-sans text-ink-2">Fees</dt>
+          <dd>{quote.feeLabel}</dd>
         </div>
         <div className="flex items-baseline justify-between border-t border-line pt-2">
           <dt className="font-sans font-semibold text-ink">Total</dt>
@@ -337,9 +377,15 @@ function QuoteCard({
           </dd>
         </div>
       </dl>
-      {short && (
+      {short && available !== null && (
         <p role="alert" className="text-small text-coral-700 dark:text-coral-500">
           Not enough in this source — you have {formatUnits(available)} USDC.
+        </p>
+      )}
+      {payWith === "XLM" && (
+        <p className="text-small text-muted">
+          You pay in XLM. Stellar&apos;s exchange converts it so Gaian receives exactly this USDC; the most XLM it can cost is
+          fixed when you confirm.
         </p>
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
@@ -389,6 +435,7 @@ function OrderTracker({ initial, onDone }: { initial: GaianOrder; onDone: () => 
         {o.fiatAmount !== undefined && o.fiatCurrency && (
           <p className="num mt-1 text-h3 text-ink-2">{formatFiat(o.fiatAmount, o.fiatCurrency)}</p>
         )}
+        {o.status === "failed" && o.failureReason && <p className="mt-1 text-small text-coral-700 dark:text-coral-500">Gaian: {o.failureReason}</p>}
       </div>
       <ol className="mx-auto max-w-xs space-y-2 text-left">
         {STATUS_STEPS.map(([s, label], i) => {
@@ -419,5 +466,92 @@ function OrderTracker({ initial, onDone }: { initial: GaianOrder; onDone: () => 
         </Button>
       </div>
     </Card>
+  );
+}
+
+function LiveSources({
+  account,
+  source,
+  setSource,
+}: {
+  account: GaianAccount | undefined;
+  source: Source | null;
+  setSource: (s: Source) => void;
+}) {
+  const usdc = account?.balances?.usdc ?? null;
+  const xlm = account?.balances?.xlm ?? "0";
+  return (
+    <>
+      <SourceOption
+        active={source?.kind === "xlm"}
+        disabled={!account || Number(xlm) <= 2}
+        onClick={() => setSource({ kind: "xlm" })}
+        icon={<Coins />}
+        title="XLM, converted to USDC"
+        sub={account ? `${Number(xlm).toLocaleString(undefined, { maximumFractionDigits: 2 })} XLM · converted on Stellar's exchange as you pay` : "Loading…"}
+      />
+      <SourceOption
+        active={source?.kind === "gaian-usdc"}
+        disabled={!account || usdc === null || Number(usdc) <= 0}
+        onClick={() => setSource({ kind: "gaian-usdc" })}
+        icon={<Wallet />}
+        title="Testnet USDC (Circle)"
+        sub={!account ? "Loading…" : usdc === null ? "No trustline for Circle's testnet USDC yet" : `${usdc} USDC available`}
+      />
+      <p className="text-small text-muted">
+        Gaian&apos;s sandbox settles in Circle&apos;s testnet USDC, which is a different token from StackUp&apos;s test USDC, so vault savings
+        can&apos;t be spent here. Switch to mock mode to try spending from a vault.
+      </p>
+    </>
+  );
+}
+
+/** Live mode: is this address registered and verified with Gaian's sandbox? */
+function GaianStatus({ me, account, loading }: { me: Me; account: GaianAccount | undefined; loading: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (loading || !account) return null;
+  const approved = Object.entries(account.markets).filter(([, s]) => s === "APPROVED").map(([c]) => c);
+  if (account.linked && approved.length === Object.keys(account.markets).length) {
+    return (
+      <p className="flex items-center gap-2 text-small text-ink-2">
+        <ShieldCheck className="size-4 text-primary" /> Verified with Gaian&apos;s sandbox for {approved.join(" and ")}.
+      </p>
+    );
+  }
+  const verify = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const { url } = await gaian.kycUrl(me.address);
+      window.open(url, "_blank", "noopener,noreferrer");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't get a verification link.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex gap-3 rounded-[14px] border border-amber-500/40 bg-amber-500/10 p-3 text-small text-ink">
+      <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-700" />
+      <div className="space-y-2">
+        <p>
+          {!account.linked
+            ? "This account isn't registered with Gaian's sandbox yet."
+            : `Gaian verification: ${Object.entries(account.markets)
+                .map(([c, s]) => `${c} ${s.toLowerCase().replace("_", " ")}`)
+                .join(" · ")}.`}{" "}
+          {me.kind === "persona"
+            ? "Demo personas are registered with node scripts/gaian-onboard.mjs."
+            : "Verify your identity with Gaian to pay merchants."}
+        </p>
+        {me.kind === "wallet" && (
+          <Button size="sm" variant="secondary" loading={busy} onClick={verify}>
+            <ExternalLink /> Verify with Gaian
+          </Button>
+        )}
+        {err && <p className="text-coral-700 dark:text-coral-500">{err}</p>}
+      </div>
+    </div>
   );
 }

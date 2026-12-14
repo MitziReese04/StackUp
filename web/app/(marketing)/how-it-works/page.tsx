@@ -305,8 +305,9 @@ export default function HowItWorks() {
             ))}
           </ol>
           <p className="mt-6 text-small text-muted">
-            In this demo Gaian runs in mock mode: the USDC transfer to the settlement account is real on testnet, the bank
-            payout is simulated.
+            By default Gaian runs in mock mode: the USDC transfer to the settlement account is real on testnet, the bank
+            payout is simulated. In live mode StackUp uses Gaian&apos;s sandbox: Gaian prepares the Stellar testnet payment,
+            StackUp checks it, and you sign it, paying in XLM or Circle&apos;s testnet USDC.
           </p>
         </Container>
       </section>
