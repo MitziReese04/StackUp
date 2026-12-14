@@ -60,15 +60,15 @@ const GUARANTEES = [
 const TESTS = [
   ["Circle", "Full circle with 4 members, nobody defaults: everyone is paid once and gets collateral back"],
   ["Circle", "A missed round is covered by collateral; everyone else is still paid in full"],
+  ["Circle", "Payout before the deadline fails unless everyone has paid"],
+  ["Circle", "A payment after the deadline counts as late"],
+  ["Circle", "Actions without the member's signature are rejected"],
+  ["Circle", "Invalid inputs return the right error"],
   ["Circle", "Cancelling a forming circle refunds everyone who joined"],
   ["Circle", "Cancelling works even if nobody has joined yet"],
   ["Circle", "Only the creator can cancel, and only with their signature"],
   ["Circle", "A circle can't be cancelled once it has started"],
   ["Circle", "The creator must be one of the circle's members"],
-  ["Circle", "Payout before the deadline fails unless everyone has paid"],
-  ["Circle", "A payment after the deadline counts as late"],
-  ["Circle", "Actions without the member's signature are rejected"],
-  ["Circle", "Invalid inputs return the right error"],
   ["Vault", "Deposits from the owner and a third party, withdraw after unlock"],
   ["Vault", "Early withdrawal sends the right penalty to its recipient"],
   ["Vault", "2-of-3 guardian approval allows one penalty-free withdrawal, then the vault locks again; 1 of 3 doesn't; revoke works"],
@@ -83,7 +83,7 @@ const LIMITS = [
   "StackUp runs on the Stellar test network with a test USDC token. Nothing here has real value.",
   "The contracts are tested but have not had an independent security audit.",
   "Gaian runs in mock mode: the on-chain transfer is real, the bank payout is simulated.",
-  "Collateral covers one missed round per member. Choose circle members with that in mind.",
+  "Collateral covers only one missed round per member. A member who has already received the pot and then keeps missing rounds can leave later recipients with a smaller pot. Choose circle members with that in mind.",
 ];
 
 const CONTRACTS = [
