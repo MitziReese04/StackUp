@@ -7,7 +7,8 @@ import { toast } from "sonner";
 import { PERSONAS, TOKEN_CODE } from "@/lib/config";
 import { shortAddress, toNumber, formatNumber } from "@/lib/format";
 import { useBalance } from "@/lib/queries";
-import { CURRENCIES, CURRENCY_FLAGS, type Currency } from "@/lib/rates";
+import { CURRENCIES, CURRENCY_FLAGS, type Currency, rateAge } from "@/lib/rates";
+import { useRates } from "@/lib/use-rates";
 import { accountStatus, addUsdcTrustline } from "@/lib/stellar";
 import { useApp, useMe } from "@/lib/store";
 import { connectWallet, disconnectWallet } from "@/lib/wallet";
@@ -164,8 +165,14 @@ export function BalancePill() {
 export function CurrencySelect() {
   const currency = useApp((s) => s.currency);
   const setCurrency = useApp((s) => s.setCurrency);
+  const { rates } = useRates();
+  const r = rates[currency];
+  const hint =
+    r.source === "reflector" && r.timestamp
+      ? `${currency} rate: live from Reflector's oracle, ${rateAge(r.timestamp)}`
+      : `${currency} rate: fixed demo rate`;
   return (
-    <label className="relative">
+    <label className="relative" title={hint}>
       <span className="sr-only">Show amounts in</span>
       <select
         value={currency}

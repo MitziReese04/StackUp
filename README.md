@@ -22,8 +22,18 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 | Persona demo signer | **Demo shortcut** | `/api/demo/sign` signs as Alice, Bob, Carol, Dave or Admin with keys held on the server, so a demo needs no wallet. Testnet only. |
 | Proof of Savings | **Real on-chain data** | Balances, deposits and member records are read from contract storage; history and charts come from contract events through Soroban RPC. There is no database. |
 | Gaian (Spend) | **Mock by default** | In mock mode the on-chain transfer of StackUp test USDC is real but the bank payout is simulated. Live mode uses **Gaian's sandbox** on Stellar testnet: real API calls and real testnet payments, paid in XLM or Circle's testnet USDC. |
+| Exchange rates | **Live for USD, EUR, CHF** · **demo for PHP, VND, AED** | USD, EUR and CHF come from **Reflector's price oracles** on Stellar testnet and show their source and age ("Reflector · 2 min ago"). Reflector has no PHP, VND or AED feed, so those are fixed rates labelled "demo rate". If Reflector can't be reached, every currency falls back to a labelled demo rate. |
+| XLM fair-price check (Spend) | **Real oracle data** | When you pay a Gaian quote with XLM, Spend compares Reflector's XLM price with what Stellar's exchange would charge right now. |
 
 These IDs are the current deployment in `web/.env.local`; `REDEPLOY=1 ./scripts/setup.sh` creates new ones. The app's `/trust` page always links the live addresses.
+
+### Stellar ecosystem tools
+
+| Tool | What StackUp uses it for |
+|---|---|
+| [Stellar Wallets Kit](https://stellarwalletskit.dev) | *Connect wallet*: Freighter, xBull, Albedo, LOBSTR and others sign real testnet transactions. |
+| [Reflector](https://reflector.network) | Live USD, EUR and CHF rates, plus the XLM fair-price check on Spend. Read-only contract calls to the testnet CEX/DEX feed [`CCYOZJ…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) and FX feed [`CCSSOH…NV4W`](https://stellar.expert/explorer/testnet/contract/CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W). See [Exchange rates](#exchange-rates-reflector). |
+| [Gaian](https://gaian.network) | Spend: pay QR Ph and VietQR merchants from USDC or XLM. See [Gaian adapter](#gaian-adapter). |
 
 ### How StackUp is different
 
@@ -47,6 +57,7 @@ A certificate proves what the contracts recorded. It does not prove identity or 
 - [Contracts](#contracts)
 - [The web app](#the-web-app)
 - [Gaian adapter](#gaian-adapter)
+- [Exchange rates (Reflector)](#exchange-rates-reflector)
 - [Design system — StackUp Green](#design-system--stackup-green)
 - [Screenshots](#screenshots)
 - [3-minute demo script](docs/demo-script.md) (separate doc)
@@ -71,6 +82,7 @@ flowchart LR
     Sign["/api/demo/sign<br/>persona keys from .env.local<br/>testnet-only guard"]
     Faucet["/api/demo/faucet<br/>mint test USDC"]
     Gaian["/api/gaian/*<br/>quote · orders · verify · account"]
+    Rates["/api/rates<br/>oracle prices · XLM fair-price check"]
   end
 
   subgraph Stellar["Stellar testnet"]
@@ -78,6 +90,7 @@ flowchart LR
     Circle["stackup-circle<br/>(Soroban)"]
     Vault["stackup-vault<br/>(Soroban)"]
     USDC["Test USDC<br/>(Stellar Asset Contract)"]
+    Reflector["Reflector oracles<br/>CEX/DEX + FX feeds"]
   end
 
   GaianAPI["Gaian sandbox API<br/>(live mode)"]
@@ -94,6 +107,9 @@ flowchart LR
   Gaian --> GaianAPI
   Gaian --> Mock
   Gaian -->|verify payment tx| RPC
+  UI --> Rates
+  Rates -->|simulate lastprice, read-only| RPC
+  RPC --> Reflector
 ```
 
 **How a transaction flows:**
@@ -312,7 +328,7 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim (collateral plus any shortfall share), repay or top up collateral with a confirm step, debt and short pots shown per member and per round, cancel while forming (creator), Activity tab with the circle's full event history |
 | `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring with 25/50/75/100% milestone markers (with USDC amounts) and a one-time celebration when the goal is reached, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes), *Share with family* panel with QR code and link (`/vaults/[id]#share`) |
 | `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency. If your only vaults are your own, it explains why and links to each vault's share panel |
-| `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC, track the order |
+| `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC (or XLM in live mode, with a Reflector fair-price check), track the order |
 | `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print. Verified history includes circle joins, missed rounds, repayments and completed circles, and guardian-approved emergency withdrawals. Member certificates always show a payment record (on time · late · missed) and any outstanding debt, read from contract storage |
 
 **Personas.** Use the switcher at the top right:
@@ -365,7 +381,7 @@ Live payments are also refused unless `GAIAN_BASE_URL` is Gaian's sandbox.
 **`GAIAN_MODE=mock` (default).** A realistic simulation with no external calls:
 
 - Three sample merchant QRs: two QR Ph and one VietQR.
-- Demo rates of ₱58.40 and ₫25,350 per USD, and fees of ₱15 / ₫5,000.
+- Demo rates of ₱58.40 and ₫25,350 per USD, and fees of ₱15 / ₫5,000. These stay fixed because Reflector has no PHP or VND feed (see [Exchange rates](#exchange-rates-reflector)).
 - The order is a classic payment of StackUp's test USDC to the `gaian-settlement` testnet account, built in the same shape as Gaian's.
 - You can pay from the wallet or from an unlocked vault.
 - Orders complete about 4 s after the on-chain payment is confirmed.
@@ -380,6 +396,36 @@ Live payments are also refused unless `GAIAN_BASE_URL` is Gaian's sandbox.
   - **Personas:** register them once with `node scripts/gaian-onboard.mjs`. The script uses fictitious passport KYC data and refuses any base URL other than the sandbox. Market access becomes *APPROVED* within about a minute.
   - **Connected wallets:** the Spend page offers Gaian's hosted verification link.
 - **Samples.** The only sample QR is the test VietQR code that Gaian documents for its sandbox. Our fictitious QR Ph samples only work in mock mode.
+
+---
+
+## Exchange rates (Reflector)
+
+[Reflector](https://reflector.network) publishes SEP-40 price oracles as Soroban contracts. StackUp reads them **from the server, web-only**: the contracts don't use prices, and nothing is signed or paid.
+
+| Feed (testnet) | Contract | Used for |
+|---|---|---|
+| External CEX/DEX prices | `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63` | `USDC` (the dollar peg) and `XLM` |
+| Foreign exchange | `CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W` | `EUR`, `CHF` |
+
+How it works:
+
+- **Reads.** `lib/reflector-server.ts` simulates `lastprice(Asset::Other(symbol))` through Soroban RPC with a throwaway source account. A simulation needs no key, no funded account and no fee.
+  - Prices have 14 decimals and are quoted in USD. The feeds update every 5 minutes.
+  - Results are cached on the server for 60 s (20 s after a failure), and each read times out after 6 s.
+- **Rates.** `GET /api/rates` returns the latest prices.
+  - `lib/rates.ts` turns them into local currency per USDC: USD = USDC/USD, EUR = (USDC/USD) ÷ (EUR/USD), CHF likewise.
+  - `useRates()` refreshes every minute.
+  - Every converted amount carries a tag. "Reflector · 3 min ago" links to the feed on stellar.expert; anything else says "demo rate".
+- **Fallback.** A price older than 15 minutes counts as stale and isn't used. If Reflector or the route is unreachable, that currency silently becomes a labelled demo rate. Pages never break or block on the oracle.
+- **Not covered.** PHP, VND and AED have no Reflector feed on testnet, so they stay fixed demo rates. So do the Gaian mock's ₱/₫ rates. Live Gaian quotes use Gaian's own rate.
+- **XLM fair-price check.** On Spend with XLM selected, `GET /api/rates/xlm-check?amount=` compares two numbers:
+  - the XLM the quote's USDC should cost at Reflector's XLM and USDC prices;
+  - what Stellar's exchange would charge right now (Horizon `strict-receive` paths into the asset Gaian settles in).
+
+  Within 3% counts as fair. Above that, the card warns that you'd pay above market. It never blocks paying.
+
+  **Testnet's exchange isn't a real market:** XLM buys far more testnet USDC there than its real price would (about 4.2 XLM for 10 USDC, against about 81 XLM at the oracle price). The card says so.
 
 ---
 
@@ -482,6 +528,7 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 - Collateral covers one missed round per member. Further misses become debt that the member's own pot pays off first, or that they repay. A member who has already received the pot and never repays leaves later recipients short; they share whatever is recovered.
 - **Event history is limited.** The Soroban RPC node keeps only about 7 days of events, so older activity drops out of feeds, charts and certificates. Keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage and are never lost.
 - Memos on vault deposits are stored publicly on-chain.
+- Only USD, EUR and CHF amounts use live rates (Reflector). PHP, VND and AED are fixed demo rates, because Reflector's testnet feeds don't cover them. The Reflector contract IDs are testnet-only, so on any other network every rate is a labelled demo rate.
 
 ---
 

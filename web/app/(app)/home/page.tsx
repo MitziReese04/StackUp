@@ -16,7 +16,9 @@ import { canPayout, memberMoney, useNow } from "@/lib/circle-utils";
 import { knownName } from "@/lib/config";
 import { formatCountdown, formatUnits, shortAddress } from "@/lib/format";
 import { CircleStatus, useAllVaults, useEvents, useMyCircles, useMyVaults } from "@/lib/queries";
+import { RateTag } from "@/components/rate-tag";
 import { formatLocal } from "@/lib/rates";
+import { useRates } from "@/lib/use-rates";
 import { activityFor } from "@/lib/activity";
 import { savingsSeries, totalsFor } from "@/lib/savings";
 import { useApp, useMe } from "@/lib/store";
@@ -32,6 +34,7 @@ export default function HomePage() {
   const me = useMe()!;
   const now = useNow();
   const currency = useApp((s) => s.currency);
+  const { rates } = useRates();
   const { run, busy } = useTx();
   const circles = useMyCircles(me.address);
   const vaults = useMyVaults(me.address);
@@ -202,9 +205,9 @@ export default function HomePage() {
                 <span className="text-body font-semibold text-white/70">USDC</span>
               </p>
             )}
-            {currency !== "USD" && (
+            {(currency !== "USD" || rates.USD.source === "reflector") && (
               <p className="num text-small text-white/70">
-                ≈ {formatLocal(totals.totalSaved, currency)} <span className="font-sans text-[11px]">demo rate</span>
+                ≈ {formatLocal(totals.totalSaved, currency, rates)} <RateTag currency={currency} className="hover:text-white" />
               </p>
             )}
             <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-small text-white/85">

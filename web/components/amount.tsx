@@ -4,7 +4,9 @@ import { animate, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { TOKEN_CODE } from "@/lib/config";
 import { formatNumber, toNumber } from "@/lib/format";
+import { RateTag } from "@/components/rate-tag";
 import { formatLocal } from "@/lib/rates";
+import { useRates } from "@/lib/use-rates";
 import { useApp } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -61,6 +63,7 @@ export function Amount({
   tone?: "default" | "gold" | "coral" | "inverse";
 }) {
   const currency = useApp((s) => s.currency);
+  const { rates } = useRates();
   const n = value ?? toNumber(units as bigint);
   const [big, small] = SIZES[size];
   const toneCls =
@@ -82,7 +85,7 @@ export function Amount({
       </span>
       {local && currency !== "USD" && (
         <span className={cn("num text-small", tone === "inverse" ? "text-white/70" : "text-muted")}>
-          ≈ {formatLocal(n, currency)} <span className="font-sans text-[11px]">demo rate</span>
+          ≈ {formatLocal(n, currency, rates)} <RateTag currency={currency} />
         </span>
       )}
     </span>
