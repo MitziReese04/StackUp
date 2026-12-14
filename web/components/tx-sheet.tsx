@@ -1,16 +1,16 @@
 "use client";
 
-import { rpc } from "@stellar/stellar-sdk";
+import { rpc, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { AssembledTransaction } from "@stellar/stellar-sdk/contract";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, CircleAlert, ExternalLink, LoaderCircle, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { EXPERT_URL } from "@/lib/config";
+import { EXPERT_URL, NETWORK_PASSPHRASE } from "@/lib/config";
 import { friendlyError, type ContractKind } from "@/lib/errors";
 import { useRefreshAll } from "@/lib/queries";
 import { useMe } from "@/lib/store";
-import type { SignTransaction } from "@/lib/stellar";
+import { horizon, type SignTransaction } from "@/lib/stellar";
 import { cn } from "@/lib/utils";
 import { Amount } from "./amount";
 import { Button } from "./ui/button";
@@ -27,6 +27,11 @@ const STEPS: Array<[Step, string]> = [
 export interface TxHelpers {
   /** Build (simulate) → sign → submit → wait. Returns the parsed result and tx hash. */
   send: <T>(build: () => Promise<AssembledTransaction<T>>) => Promise<{ result: T; hash: string }>;
+  /**
+   * Sign a ready-made classic transaction exactly as given (e.g. a Gaian payment, which must keep
+   * its memo), submit it to Horizon and return the hash. Advances the step indicator.
+   */
+  sendXdr: (xdr: string) => Promise<{ hash: string }>;
   /** A signer that advances the step indicator; for classic transactions. */
   sign: SignTransaction;
   setStep: (s: Step) => void;
@@ -61,6 +66,14 @@ export function useTx() {
   const ctx = useContext(TxContext);
   if (!ctx) throw new Error("useTx must be used inside <TxProvider>");
   return ctx;
+}
+
+/** Turn a Horizon submission failure into its result codes (matched by friendlyError). */
+function horizonError(e: unknown): string {
+  const codes = (e as { response?: { data?: { extras?: { result_codes?: { transaction?: string; operations?: string[] } } } } })?.response?.data?.extras
+    ?.result_codes;
+  if (!codes) return e instanceof Error ? e.message : String(e);
+  return [codes.transaction, ...(codes.operations ?? [])].filter(Boolean).join(" ");
 }
 
 export function TxProvider({ children }: { children: React.ReactNode }) {
@@ -102,6 +115,16 @@ export function TxProvider({ children }: { children: React.ReactNode }) {
           const hash = sent.sendTransactionResponse?.hash ?? "";
           lastHash = hash;
           return { result: sent.result, hash };
+        },
+        sendXdr: async (xdr) => {
+          const { signedTxXdr } = await sign(xdr, { networkPassphrase: NETWORK_PASSPHRASE, address: who.address });
+          try {
+            const res = await horizon().submitTransaction(TransactionBuilder.fromXDR(signedTxXdr, NETWORK_PASSPHRASE));
+            lastHash = res.hash;
+            return { hash: res.hash };
+          } catch (e) {
+            throw new Error(horizonError(e));
+          }
         },
       };
       try {
