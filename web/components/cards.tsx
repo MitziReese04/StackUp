@@ -1,11 +1,12 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, Coins, ExternalLink, Info, Lock, LockOpen, TriangleAlert } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Ban, Coins, ExternalLink, Flag, Info, Lock, LockOpen, Play, ShieldAlert, Sparkles, TriangleAlert, Undo2, UserPlus } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { EXPERT_URL } from "@/lib/config";
 import { formatRelative, pct, toNumber } from "@/lib/format";
 import { CircleStatus, type CircleBundle, type VaultInfo } from "@/lib/queries";
-import type { Activity } from "@/lib/savings";
+import type { Activity, ActivityKind } from "@/lib/activity";
 import { seatsFor, potSize, statusMeta, periodLabel } from "@/lib/circle-utils";
 import { cn } from "@/lib/utils";
 import { Amount } from "./amount";
@@ -48,7 +49,7 @@ export function CircleCard({ b, now, mini }: { b: CircleBundle; now: number; min
             <div className="text-right">
               <p className="label-micro text-muted">Round</p>
               <p className="num text-h3 font-semibold text-ink">
-                {c.status === CircleStatus.Forming ? `${c.joined_count}/${n} joined` : `${Math.min(c.round + 1, n)} of ${n}`}
+                {c.status === CircleStatus.Forming ? `${c.joined_count}/${n} joined` : c.status === CircleStatus.Cancelled ? "—" : `${Math.min(c.round + 1, n)} of ${n}`}
               </p>
             </div>
           </div>
@@ -101,7 +102,41 @@ const ACT_ICON = {
   penalty: { icon: TriangleAlert, cls: "bg-coral-500/12 text-coral-700 dark:text-coral-500" },
   out: { icon: ArrowUpRight, cls: "bg-surface-2 text-ink-2" },
   info: { icon: Info, cls: "bg-sky-500/12 text-sky-700 dark:text-sky-500" },
-} as const;
+  create: { icon: Sparkles, cls: "bg-primary-soft text-primary" },
+  join: { icon: UserPlus, cls: "bg-sky-500/12 text-sky-700 dark:text-sky-500" },
+  start: { icon: Play, cls: "bg-primary-soft text-primary" },
+  finish: { icon: Flag, cls: "bg-gold-400/20 text-gold-600 dark:text-gold-400" },
+  cancel: { icon: Ban, cls: "bg-coral-500/12 text-coral-700 dark:text-coral-500" },
+  alert: { icon: ShieldAlert, cls: "bg-amber-500/15 text-amber-700 dark:text-amber-500" },
+  revoke: { icon: Undo2, cls: "bg-surface-2 text-ink-2" },
+} as const satisfies Record<ActivityKind, unknown>;
+
+const ACT_SIGN: Partial<Record<ActivityKind, "+" | "−">> = { in: "+", payout: "+", contribution: "−", out: "−", penalty: "−" };
+
+/** A list of activity rows that shows the newest `limit` and lets you expand the rest. */
+export function ActivityFeed({ items, now, limit = 8, empty }: { items: Activity[]; now: number; limit?: number; empty: string }) {
+  const [all, setAll] = useState(false);
+  if (!items.length) return <p className="py-6 text-center text-ink-2">{empty}</p>;
+  const shown = all ? items : items.slice(0, limit);
+  return (
+    <>
+      <ul className="divide-y divide-line">
+        {shown.map((a) => (
+          <ActivityRow key={a.id} a={a} now={now} />
+        ))}
+      </ul>
+      {items.length > limit && (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="w-full border-t border-line py-3 text-small font-semibold text-sky-700 hover:underline dark:text-sky-500"
+        >
+          {all ? "Show less" : `Show all ${items.length}`}
+        </button>
+      )}
+    </>
+  );
+}
 
 export function ActivityRow({ a, now }: { a: Activity; now: number }) {
   const { icon: Icon, cls } = ACT_ICON[a.kind];
@@ -136,7 +171,7 @@ export function ActivityRow({ a, now }: { a: Activity; now: number }) {
           units={a.amount}
           size="sm"
           local={false}
-          sign={a.kind === "in" || a.kind === "payout" ? "+" : a.kind === "info" ? undefined : "−"}
+          sign={ACT_SIGN[a.kind]}
           tone={a.kind === "payout" ? "gold" : a.kind === "penalty" ? "coral" : "default"}
           className="text-right"
         />

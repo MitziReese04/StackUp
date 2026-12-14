@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, QrCode, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -21,6 +21,8 @@ export default function SendPickerPage() {
   const { data, isLoading } = useAllVaults();
   const [q, setQ] = useState("");
   const others = (data ?? []).filter((v) => v.owner !== me.address);
+  const mine = (data ?? []).filter((v) => v.owner === me.address);
+  const searching = q.trim().length > 0;
   const filtered = others.filter((v) => {
     const s = q.trim().toLowerCase();
     if (!s) return true;
@@ -83,8 +85,31 @@ export default function SendPickerPage() {
             );
           })}
         </ul>
+      ) : searching && others.length ? (
+        <EmptyState art="vault" title="No matching vaults" text="Try another name, or paste the vault link your family member shared — it looks like …/send/1." />
+      ) : mine.length ? (
+        <EmptyState
+          art="vault"
+          title="You can't send to your own vault here"
+          text={
+            mine.length === 1
+              ? "This page is for adding money to someone else's goal. To get help with yours, share your vault link or QR code with family."
+              : "This page is for adding money to someone else's goals. To get help with yours, share a vault link or QR code with family."
+          }
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {mine.slice(0, 3).map((v) => (
+                <Button key={v.id} asChild variant={mine.length === 1 ? "primary" : "secondary"}>
+                  <Link href={`/vaults/${v.id}#share`}>
+                    <QrCode /> {mine.length === 1 ? "Share my vault link" : `Share ${v.icon} ${v.name}`}
+                  </Link>
+                </Button>
+              ))}
+            </div>
+          }
+        />
       ) : (
-        <EmptyState art="vault" title="No vaults found" text="Ask your family member for their vault link — it looks like …/send/1." />
+        <EmptyState art="vault" title="No vaults yet" text="Ask your family member for their vault link — it looks like …/send/1." />
       )}
     </div>
   );

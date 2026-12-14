@@ -43,6 +43,7 @@ pub enum VaultError {
     EmergencyAlreadyApproved = 14,
     NoGuardians = 15,
     ReasonTooLong = 16,
+    EmergencyNotRequested = 17,
 }
 
 #[contracttype]
@@ -244,6 +245,14 @@ fn pay_out(env: &Env, v: &mut VaultInfo, amount: i128) {
     v.total_withdrawn += amount;
 }
 
+/// An approved emergency covers exactly one penalty-free withdrawal before unlock.
+fn consume_emergency(env: &Env, v: &mut VaultInfo) {
+    v.emergency_approved = false;
+    v.emergency_requested = false;
+    v.emergency_reason = String::from_str(env, "");
+    v.approvals = Vec::new(env);
+}
+
 #[contract]
 pub struct VaultContract;
 
@@ -388,6 +397,7 @@ impl VaultContract {
     }
 
     /// Penalty-free withdrawal: after the unlock time, or once guardians approved an emergency.
+    /// Using an approved emergency before unlock consumes it (one approval = one withdrawal).
     pub fn withdraw(env: Env, vault_id: u32, amount: i128) {
         let mut v = load_vault(&env, vault_id);
         v.owner.require_auth();
@@ -396,6 +406,9 @@ impl VaultContract {
             panic_with_error!(&env, VaultError::VaultLocked);
         }
         pay_out(&env, &mut v, amount);
+        if emergency {
+            consume_emergency(&env, &mut v);
+        }
         token::Client::new(&env, &v.token).transfer(
             &env.current_contract_address(),
             &v.owner,
@@ -413,13 +426,19 @@ impl VaultContract {
 
     /// Withdraw before the unlock time. `penalty_bps` of the amount goes to `penalty_to`.
     /// If the vault is already unlocked (or emergency approved) no penalty applies.
+    /// Using an approved emergency before unlock consumes it (one approval = one withdrawal).
     /// Returns the penalty paid.
     pub fn early_withdraw(env: Env, vault_id: u32, amount: i128) -> i128 {
         let mut v = load_vault(&env, vault_id);
         v.owner.require_auth();
         pay_out(&env, &mut v, amount);
 
-        let free = is_unlocked(&env, &v) || v.emergency_approved;
+        let unlocked = is_unlocked(&env, &v);
+        let used_emergency = !unlocked && v.emergency_approved;
+        if used_emergency {
+            consume_emergency(&env, &mut v);
+        }
+        let free = unlocked || used_emergency;
         let penalty = if free {
             0
         } else {
@@ -474,6 +493,9 @@ impl VaultContract {
         }
         if v.emergency_approved {
             panic_with_error!(&env, VaultError::EmergencyAlreadyApproved);
+        }
+        if !v.emergency_requested {
+            panic_with_error!(&env, VaultError::EmergencyNotRequested);
         }
         if v.approvals.contains(&guardian) {
             panic_with_error!(&env, VaultError::AlreadyApproved);

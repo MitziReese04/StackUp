@@ -4,8 +4,8 @@
 
 StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
 
-- **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically.
-- **Goal vaults.** You lock savings until a date. Family anywhere can top the vault up with a memo. Leaving early costs a penalty, which goes to a charity address. Guardians can approve a penalty-free emergency release.
+- **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically. If someone never joins, the creator can cancel and everyone who joined is refunded.
+- **Goal vaults.** You lock savings until a date. Family anywhere can top the vault up with a memo. Leaving early costs a penalty, which goes to a charity address. Guardians can approve a penalty-free emergency release, which covers one withdrawal.
 - **Proof of Savings.** Every vault and member gets a public certificate, built only from on-chain state and events. There is no database.
 - **Spend.** Scan a QR Ph or VietQR code and pay in pesos or đồng straight from your USDC, through the Gaian adapter (mock mode by default).
 
@@ -83,7 +83,7 @@ Raw XDR and stack traces never reach the user. Every error goes through `lib/err
 **Where history comes from:**
 
 - The contracts emit typed `#[contractevent]`s on every state change.
-- The Activity feeds, savings chart and Proof pages read those events with `getEvents` on the Soroban RPC.
+- The Activity feeds, savings chart and Proof pages read those events with `getEvents` on the Soroban RPC. `lib/events.ts` decodes every event of both contracts; `lib/activity.ts` turns them into friendly feed rows (for example "Bob joined Barkada Circle · 50 USDC collateral locked"). Runs of joins to the same circle are merged into one row, and long feeds show the newest entries with a *Show all* toggle.
 - The RPC node keeps roughly 7 days of events and only scans a limited ledger range per request. `lib/events.ts` therefore queries in parallel 8,000-ledger windows, starting from `NEXT_PUBLIC_START_LEDGER` (written by `setup.sh` at deploy time).
 - Balances, members, deposits and payouts are read straight from contract storage, so they never expire.
 
@@ -122,7 +122,7 @@ web/
 ## Quick start
 
 ```bash
-# 1. Contracts: unit tests (11 tests)
+# 1. Contracts: unit tests (19 tests)
 cd contracts && cargo test && cd ..
 
 # 2. Testnet: identities, deploy, test USDC, bindings, web/.env.local
@@ -156,7 +156,7 @@ npm run dev            # http://localhost:3000
 **Checks:**
 
 ```bash
-cd contracts && cargo test                     # 11 passed
+cd contracts && cargo test                     # 19 passed (11 circle + 8 vault)
 cd web && npm run lint && npm run build        # 0 errors
 ```
 
@@ -200,16 +200,19 @@ The shared rules for both contracts:
 
 | Function | Auth | What it does |
 |---|---|---|
-| `create_circle(creator, token, name, contribution, period_secs, members) -> u32` | creator | Creates a *Forming* circle. The creator must be in `members` (2–12, unique). Requires `contribution > 0`, `period_secs ≥ 30` and `name` of 1–48 chars. The member order is the payout order. |
+| `create_circle(creator, token, name, contribution, period_secs, members) -> u32` | creator | Creates a *Forming* circle. The creator must be in `members` (2–12, unique), otherwise `CreatorNotMember`. Requires `contribution > 0`, `period_secs ≥ 30` and `name` of 1–48 chars. The member order is the payout order. |
 | `join(circle_id, member)` | member | Locks collateral equal to **one contribution**. Once everyone has joined, the circle becomes *Active* and round 1's deadline starts. |
 | `contribute(circle_id, member)` | member | Pays this round's contribution into the pot. It is *on time* if made before the deadline, otherwise *late*. Late payments are still accepted until payout. |
 | `payout(circle_id)` | anyone | Allowed once everyone has paid, or after the deadline. Anyone who hasn't paid is covered from their collateral and marked **defaulted**. The pot goes to this round's recipient. After the last round the circle is *Finished*. |
 | `claim_collateral(circle_id, member)` | member | After *Finished*, returns any collateral that wasn't used. |
+| `cancel_circle(circle_id, caller) -> u32` | creator | Only while *Forming*, only by the creator (`NotCreator` otherwise). Refunds the collateral of every member who joined, sets the status to *Cancelled* and returns how many members were refunded. Use it when someone never joins. |
 | `get_circle`, `get_member`, `get_payouts`, `circles_of`, `circle_count` | — | Views. |
 
-**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`.
+**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`, `collateral_refunded` (one per refunded member), `circle_cancelled`.
 
-**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim.
+**Statuses:** `0` Forming · `1` Active · `2` Finished · `3` Cancelled.
+
+**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim · `18` NotCreator · `19` CreatorNotMember.
 
 ### `stackup-vault`
 
@@ -217,28 +220,41 @@ The shared rules for both contracts:
 |---|---|---|
 | `create_vault(owner, token, name, icon, target, unlock_time, guardians, threshold, penalty_bps, penalty_to) -> u32` | owner | Requires a future `unlock_time`. Up to 5 unique guardians, none of them the owner. `1 ≤ threshold ≤ guardians` when there are guardians. `penalty_bps ≤ 5000`. |
 | `deposit(vault_id, from, amount, memo)` | from | **Anyone** can deposit. The memo is 64 chars or fewer and is stored on-chain with the depositor and the time. |
-| `withdraw(vault_id, amount)` | owner | Only after `unlock_time`. |
-| `early_withdraw(vault_id, amount) -> penalty` | owner | Before unlock, `penalty_bps` of the amount goes to `penalty_to`. The penalty is 0 if the vault is unlocked or an emergency has been approved. |
+| `withdraw(vault_id, amount)` | owner | After `unlock_time`, or before it once guardians approved an emergency. Using the emergency consumes it: the approval, request, reason and approvals reset, so one approval = one penalty-free withdrawal. |
+| `early_withdraw(vault_id, amount) -> penalty` | owner | Before unlock, `penalty_bps` of the amount goes to `penalty_to`. The penalty is 0 if the vault is unlocked or an emergency has been approved; using an approved emergency before unlock consumes it, as in `withdraw`. |
 | `request_emergency(vault_id, reason)` | owner | Asks the guardians for a penalty-free release (reason ≤ 120 chars). |
-| `approve_emergency(vault_id, guardian)` / `revoke_emergency(vault_id, guardian)` | guardian | Once approvals reach `threshold`, the emergency is approved. |
+| `approve_emergency(vault_id, guardian)` / `revoke_emergency(vault_id, guardian)` | guardian | Approving requires an open emergency request (`EmergencyNotRequested` otherwise). Once approvals reach `threshold`, the emergency is approved. |
 | `get_vault`, `get_deposits(vault_id, start, limit)`, `vaults_of`, `vaults_funded_by`, `vault_count` | — | Views. |
 
 **Events:** `vault_created`, `deposited`, `withdrawn`, `early_withdrawn`, `emergency_requested`, `emergency_approved`, `emergency_revoked`.
 
-**Errors:** `1` VaultNotFound · `2` InvalidAmount · `3` InvalidUnlockTime · `4` InvalidPenalty · `5` InvalidGuardians · `6` InvalidThreshold · `7` InvalidName · `8` MemoTooLong · `9` InsufficientBalance · `10` VaultLocked · `11` NotGuardian · `12` AlreadyApproved · `13` NotApproved · `14` EmergencyAlreadyApproved · `15` NoGuardians · `16` ReasonTooLong.
+**Errors:** `1` VaultNotFound · `2` InvalidAmount · `3` InvalidUnlockTime · `4` InvalidPenalty · `5` InvalidGuardians · `6` InvalidThreshold · `7` InvalidName · `8` MemoTooLong · `9` InsufficientBalance · `10` VaultLocked · `11` NotGuardian · `12` AlreadyApproved · `13` NotApproved · `14` EmergencyAlreadyApproved · `15` NoGuardians · `16` ReasonTooLong · `17` EmergencyNotRequested.
 
 ### Tests
 
+19 unit tests: 11 for the circle contract (`contracts/circle/src/test.rs`) and 8 for the vault contract (`contracts/vault/src/test.rs`).
+
 | # | Test | Contract |
 |---|---|---|
-| 1 | Full circle, no defaults: every member receives the pot once and all collateral is returned | circle |
-| 2 | A missed payment is covered from collateral; the member is marked defaulted | circle |
-| 3 | A contribution after the deadline counts as late | circle |
-| 4 | Payout before the deadline requires everyone to have paid | circle |
-| 5 | Deposits from several people, then a withdrawal after unlock | vault |
-| 6 | Early withdrawal pays the penalty to the charity address | vault |
-| 7 | Guardian 2-of-3 approval unlocks a penalty-free withdrawal; revoke works | vault |
-| + | Invalid inputs and typed errors; actions fail without the right signer | both |
+| 1 | `full_circle_no_defaults`: every member receives the pot once and all collateral is returned | circle |
+| 2 | `missed_payment_is_covered_by_collateral`: the member is marked defaulted, everyone else is paid in full | circle |
+| 3 | `late_contribution_counts_as_late`: a contribution after the deadline counts as late | circle |
+| 4 | `payout_before_deadline_requires_everyone` | circle |
+| 5 | `invalid_inputs_and_errors`: invalid inputs return typed errors | circle |
+| 6 | `actions_require_member_auth`: actions fail without the member's signature | circle |
+| 7 | `cancel_refunds_everyone_who_joined`: cancelling a forming circle refunds everyone who joined and closes it | circle |
+| 8 | `cancel_with_nobody_joined`: works and refunds nothing | circle |
+| 9 | `only_creator_can_cancel`: only the creator, and only with their signature | circle |
+| 10 | `cannot_cancel_once_active` | circle |
+| 11 | `creator_must_be_a_member` | circle |
+| 12 | `deposits_and_withdraw_after_unlock`: deposits from several people, then a withdrawal after unlock | vault |
+| 13 | `early_withdraw_pays_penalty`: the penalty goes to the charity address | vault |
+| 14 | `guardian_emergency_two_of_three`: 2-of-3 approval unlocks one penalty-free withdrawal, then the vault locks again; revoke works | vault |
+| 15 | `invalid_inputs`: invalid inputs return typed errors | vault |
+| 16 | `actions_require_auth`: actions fail without the right signer | vault |
+| 17 | `approve_requires_emergency_request`: guardians can't approve an emergency the owner never requested | vault |
+| 18 | `emergency_covers_one_early_withdraw`: one approval covers exactly one early withdrawal; a new request needs fresh approvals | vault |
+| 19 | `withdraw_after_unlock_keeps_emergency_state`: after unlock, withdrawals don't consume an approved emergency | vault |
 
 ---
 
@@ -252,12 +268,12 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | `/how-it-works` | Every circle and vault rule in plain words, the Gaian flow, and a contract-function reference for developers |
 | `/trust` | What the contracts guarantee, the live contract addresses with stellar.expert links, the test suite, and known limits |
 | `/about` | The savings traditions StackUp builds on, its principles, and "Try as …" buttons for each demo persona |
-| `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity |
-| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim |
-| `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring, memo wall, withdraw / early withdraw / emergency |
-| `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency |
+| `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity: your money plus milestones of your circles (created, joined, started, finished, cancelled) and guardian requests |
+| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim, cancel while forming (creator), Activity tab with the circle's full event history |
+| `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring with 25/50/75/100% milestone markers (with USDC amounts) and a one-time celebration when the goal is reached, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes), *Share with family* panel with QR code and link (`/vaults/[id]#share`) |
+| `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency. If your only vaults are your own, it explains why and links to each vault's share panel |
 | `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC, track the order |
-| `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print |
+| `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print. Verified history includes circle joins and completed circles, and guardian-approved emergency withdrawals |
 
 **Personas.** Use the switcher at the top right:
 
@@ -345,50 +361,53 @@ Country flags (🇵🇭 🇨🇭 🇻🇳 🇦🇪) use a self-hosted flag-only 
 
 ## Screenshots
 
-No screenshots are committed yet. Capture these after running `seed-demo.sh`, in both light and dark mode and at 375px and desktop widths, and save them to `docs/screenshots/`:
+Captured on Stellar testnet with the seeded demo data, in light mode at 1440×900 unless noted.
 
-| Screen | Route | Persona |
-|---|---|---|
-| Landing | `/` | — |
-| Home dashboard | `/home` | Alice |
-| Circle ring with countdown | `/circles/<id>` | Alice |
-| Vault with memo wall | `/vaults/<id>` | Alice |
-| Send with memo | `/send/<id>` | Bob |
-| Spend: scan → quote → paid | `/spend` | Alice |
-| Proof of Savings certificate | `/proof/vault/<id>` | — |
+**Landing:** the marketing home with live testnet stats.
 
----
+![Landing page](docs/screenshots/landing-desktop.png)
 
-## 3-minute demo script
+**Home (Alice):** total saved, savings chart, "your turn" alerts, and your circles and vaults.
 
-**Before you present:** seeding takes about a minute. The round-1 countdown starts when the last member joins, near the end of the seed. Use timers that run out mid-demo:
+![Home dashboard](docs/screenshots/home-desktop.png)
 
-```bash
-CIRCLE_PERIOD_SECS=90 VAULT_LOCK_SECS=240 ./scripts/seed-demo.sh   # then start presenting right away
-```
+**Circle (Alice):** the live circle ring with round status, payout recipient and actions.
 
-- Rounds then end about 1:10 into the talk.
-- The vault unlocks shortly after the 3-minute mark.
+![Circle ring with countdown](docs/screenshots/circle-desktop.png)
 
-The defaults are 60 s rounds and a 180 s unlock, which suit a quick rehearsal. Alice or Bob paying after the countdown still works; the payment is just recorded as *late*. The seed prints the new circle and vault IDs.
+**Vault (Alice):** progress ring, milestone markers, lock status and guardians.
 
-The seeded "Barkada Circle" has all four members joined, and **only Dave has already paid round 1**. That leaves Alice, Bob and Carol to pay on stage, and lets you show a default.
+![Vault overview](docs/screenshots/vault-desktop.png)
 
-| Time | Persona | Action | What to say |
-|---|---|---|---|
-| 0:00 | — | Landing page | "Paluwagan, tontine, hui: billions of people save in circles, but they rely on trust and break across borders. StackUp puts the circle in a smart contract." |
-| 0:20 | Alice 🇵🇭 | **Home** | Total saved in PHP, savings chart, the circle and the vault. |
-| 0:35 | Alice | **Barkada Circle**, then **Contribute** | Transaction sheet: Preparing → Sign → Sending → Confirmed. Alice's seat on the ring turns green. "Dave in Dubai already paid." |
-| 0:55 | Bob 🇨🇭 | Switch persona, then **Contribute** | "Bob pays from Zurich. Same USDC, no FX desk." Carol doesn't pay. |
-| 1:10 | anyone | After the countdown, **Pay out** | Alice receives the pot (confetti). Carol's seat shows *Defaulted, covered by collateral*. "Nobody had to chase Carol; her collateral covered it." |
-| 1:35 | Bob | **Send** → Alice's Tuition, 50 USDC, memo "Para sa libro 📚" | The memo appears on Alice's memo wall. |
-| 1:55 | Alice | **Vault** → **Withdraw early** | The penalty preview shows 10% going to charity. Cancel, or show it. |
-| 2:10 | Alice → Bob/Carol | **Request emergency**, then two guardians **Approve** | "Two of three guardians approve, and Alice can withdraw penalty-free." Optional. |
-| 2:25 | Alice | **Spend** → sample QR Ph (sari-sari store) → ₱500 | Quote, then Pay, then the order goes from processing to completed. "She paid a Manila merchant in pesos straight from USDC." |
-| 2:45 | — | **Proof** → Alice's Tuition certificate → **Show QR** | "A visa officer or landlord can verify her savings straight from the chain. No bank letter needed." |
-| 3:00 | — | — | "StackUp: save together, across borders, no trust required." |
+**Vault memo wall and share panel (Alice):** deposits with family messages, and the QR code and link to share with family.
 
-Once the vault unlocks, you can also show a normal **Withdraw** with no penalty.
+![Vault memo wall and share panel](docs/screenshots/vault-share-desktop.png)
+
+**Send (Bob):** topping up Alice's vault with a message. It arrives already locked.
+
+![Send with memo](docs/screenshots/send-desktop.png)
+
+**Spend (Alice):** step 1 of paying a QR code, choosing where the money comes from.
+
+![Spend](docs/screenshots/spend-desktop.png)
+
+**Proof of Savings:** the public certificate for a vault, built only from on-chain data.
+
+![Proof of Savings certificate](docs/screenshots/proof-desktop.png)
+
+**Trust & security:** what the contracts guarantee.
+
+![Trust page](docs/screenshots/trust-desktop.png)
+
+**Mobile (375px) and dark mode:**
+
+| Home · mobile | Circle · mobile |
+|---|---|
+| <img src="docs/screenshots/home-mobile.png" alt="Home on mobile" width="300"> | <img src="docs/screenshots/circle-mobile.png" alt="Circle on mobile" width="300"> |
+
+| Home · dark | Vault · dark |
+|---|---|
+| <img src="docs/screenshots/home-dark.png" alt="Home in dark mode" width="420"> | <img src="docs/screenshots/vault-dark.png" alt="Vault in dark mode" width="420"> |
 
 ---
 

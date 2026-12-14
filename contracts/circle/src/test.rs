@@ -38,13 +38,14 @@ fn setup(n: usize) -> Ctx<'static> {
     let contract_id = env.register(CircleContract, ());
     let client = CircleContractClient::new(&env, &contract_id);
 
-    let creator = Address::generate(&env);
     let mut members = std::vec::Vec::new();
     for _ in 0..n {
         let m = Address::generate(&env);
         minter.mint(&m, &START_BALANCE);
         members.push(m);
     }
+    // The creator is always one of the members (the first in payout order).
+    let creator = members[0].clone();
     Ctx {
         env,
         client,
@@ -331,4 +332,102 @@ fn actions_require_member_auth() {
         )
         .is_err());
     assert!(!ctx.client.get_member(&id, &ctx.members[0]).joined);
+}
+
+#[test]
+fn cancel_refunds_everyone_who_joined() {
+    let ctx = setup(4);
+    let id = create(&ctx);
+    // Two of four join; the others never show up.
+    ctx.client.join(&id, &ctx.members[0]);
+    ctx.client.join(&id, &ctx.members[1]);
+    assert_eq!(ctx.token.balance(&ctx.client.address), 2 * CONTRIBUTION);
+
+    assert_eq!(ctx.client.cancel_circle(&id, &ctx.creator), 2);
+    let info = ctx.client.get_circle(&id);
+    assert_eq!(info.status, CircleStatus::Cancelled);
+    assert_eq!(info.recipient, None);
+    for m in ctx.members.iter() {
+        assert_eq!(ctx.token.balance(m), START_BALANCE);
+    }
+    assert_eq!(ctx.token.balance(&ctx.client.address), 0);
+    let s = ctx.client.get_member(&id, &ctx.members[0]);
+    assert_eq!(s.collateral_left, 0);
+    assert!(s.collateral_claimed);
+
+    // A cancelled circle is closed for everything.
+    assert_eq!(
+        ctx.client.try_join(&id, &ctx.members[2]),
+        Err(Ok(ce(CircleError::NotForming)))
+    );
+    assert_eq!(
+        ctx.client.try_cancel_circle(&id, &ctx.creator),
+        Err(Ok(ce(CircleError::NotForming)))
+    );
+    assert_eq!(
+        ctx.client.try_claim_collateral(&id, &ctx.members[0]),
+        Err(Ok(ce(CircleError::NotFinished)))
+    );
+    assert_eq!(ctx.client.try_payout(&id), Err(Ok(ce(CircleError::NotActive))));
+}
+
+#[test]
+fn cancel_with_nobody_joined() {
+    let ctx = setup(2);
+    let id = create(&ctx);
+    assert_eq!(ctx.client.cancel_circle(&id, &ctx.creator), 0);
+    assert_eq!(ctx.client.get_circle(&id).status, CircleStatus::Cancelled);
+}
+
+#[test]
+fn only_creator_can_cancel() {
+    let ctx = setup(3);
+    let id = create(&ctx);
+    ctx.client.join(&id, &ctx.members[1]);
+    assert_eq!(
+        ctx.client.try_cancel_circle(&id, &ctx.members[1]),
+        Err(Ok(ce(CircleError::NotCreator)))
+    );
+    let outsider = Address::generate(&ctx.env);
+    assert_eq!(
+        ctx.client.try_cancel_circle(&id, &outsider),
+        Err(Ok(ce(CircleError::NotCreator)))
+    );
+    assert_eq!(ctx.client.get_circle(&id).status, CircleStatus::Forming);
+
+    // Without the creator's signature, cancel is rejected.
+    ctx.env.set_auths(&[]);
+    assert!(ctx.client.try_cancel_circle(&id, &ctx.creator).is_err());
+    assert_eq!(ctx.token.balance(&ctx.client.address), CONTRIBUTION);
+}
+
+#[test]
+fn cannot_cancel_once_active() {
+    let ctx = setup(2);
+    let id = create_and_join(&ctx);
+    assert_eq!(ctx.client.get_circle(&id).status, CircleStatus::Active);
+    assert_eq!(
+        ctx.client.try_cancel_circle(&id, &ctx.creator),
+        Err(Ok(ce(CircleError::NotForming)))
+    );
+    assert_eq!(ctx.token.balance(&ctx.client.address), 2 * CONTRIBUTION);
+}
+
+#[test]
+fn creator_must_be_a_member() {
+    let ctx = setup(3);
+    let outsider = Address::generate(&ctx.env);
+    assert_eq!(
+        ctx.client.try_create_circle(
+            &outsider,
+            &ctx.token.address,
+            &String::from_str(&ctx.env, "Not mine"),
+            &CONTRIBUTION,
+            &PERIOD,
+            &member_vec(&ctx)
+        ),
+        Err(Ok(ce(CircleError::CreatorNotMember)))
+    );
+    assert_eq!(ctx.client.circle_count(), 0);
+    assert_eq!(ctx.client.circles_of(&outsider).len(), 0);
 }

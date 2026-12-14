@@ -38,7 +38,14 @@ export default function VaultProofPage() {
       if (e.name === "Deposited")
         out.push({ hash: e.txHash, time: e.time, label: `Deposit from ${knownName(e.data.from)?.name ?? shortAddress(e.data.from)}${e.data.memo ? ` — “${e.data.memo}”` : ""}`, amount: `+${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
       else if (e.name === "Withdrawn" || e.name === "EarlyWithdrawn")
-        out.push({ hash: e.txHash, time: e.time, label: e.name === "EarlyWithdrawn" ? "Early withdrawal" : "Withdrawal", amount: `−${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
+        out.push({
+          hash: e.txHash,
+          time: e.time,
+          label: e.name === "EarlyWithdrawn" ? "Early withdrawal" : e.data.emergency ? "Withdrawal · guardian-approved emergency, no penalty" : "Withdrawal",
+          amount: `−${formatUnits(e.data.amount ?? BigInt(0))} USDC`,
+        });
+      else if (e.name === "EmergencyApproved" && e.data.unlocked)
+        out.push({ hash: e.txHash, time: e.time, label: "Guardians approved an emergency release" });
       else if (e.name === "VaultCreated") out.push({ hash: e.txHash, time: e.time, label: "Vault created" });
       if (out.length >= 8) break;
     }
