@@ -83,7 +83,7 @@ Raw XDR and stack traces never reach the user. Every error goes through `lib/err
 **Where history comes from:**
 
 - The contracts emit typed `#[contractevent]`s on every state change.
-- The Activity feeds, savings chart and Proof pages read those events with `getEvents` on the Soroban RPC.
+- The Activity feeds, savings chart and Proof pages read those events with `getEvents` on the Soroban RPC. `lib/events.ts` decodes every event of both contracts; `lib/activity.ts` turns them into friendly feed rows (for example "Bob joined Barkada Circle · 50 USDC collateral locked"). Runs of joins to the same circle are merged into one row, and long feeds show the newest entries with a *Show all* toggle.
 - The RPC node keeps roughly 7 days of events and only scans a limited ledger range per request. `lib/events.ts` therefore queries in parallel 8,000-ledger windows, starting from `NEXT_PUBLIC_START_LEDGER` (written by `setup.sh` at deploy time).
 - Balances, members, deposits and payouts are read straight from contract storage, so they never expire.
 
@@ -263,12 +263,12 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | `/how-it-works` | Every circle and vault rule in plain words, the Gaian flow, and a contract-function reference for developers |
 | `/trust` | What the contracts guarantee, the live contract addresses with stellar.expert links, the test suite, and known limits |
 | `/about` | The savings traditions StackUp builds on, its principles, and "Try as …" buttons for each demo persona |
-| `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity |
-| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim |
-| `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring, memo wall, withdraw / early withdraw / emergency |
+| `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity: your money plus milestones of your circles (created, joined, started, finished, cancelled) and guardian requests |
+| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim, cancel while forming (creator), Activity tab with the circle's full event history |
+| `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes) |
 | `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency |
 | `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC, track the order |
-| `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print |
+| `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print. Verified history includes circle joins and completed circles, and guardian-approved emergency withdrawals |
 
 **Personas.** Use the switcher at the top right:
 

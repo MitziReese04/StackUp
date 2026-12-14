@@ -43,7 +43,7 @@ const GUARANTEES = [
   {
     icon: Eye,
     title: "Public by design",
-    text: "Every payment emits an event on Stellar. Proof of Savings pages read straight from the chain, with no database in between.",
+    text: "Every payment, join, cancellation and guardian vote emits an event on Stellar. Activity feeds and Proof of Savings pages read straight from the chain, with no database in between.",
   },
   {
     icon: ServerCog,

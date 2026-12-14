@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AddressChip } from "@/components/address";
+import { ActivityFeed } from "@/components/cards";
 import { Amount } from "@/components/amount";
 import { CircleRing } from "@/components/circle-ring";
 import { EmptyState } from "@/components/empty-state";
@@ -16,6 +17,7 @@ import { Chip } from "@/components/ui/chip";
 import { Sheet } from "@/components/ui/sheet";
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Tip } from "@/components/ui/misc";
 import { circleActions } from "@/lib/actions";
+import { circleActivity } from "@/lib/activity";
 import { canPayout, periodLabel, potSize, seatsFor, secondsLeft, statusMeta, useNow } from "@/lib/circle-utils";
 import { CIRCLE_CONTRACT_ID, EXPERT_URL, knownName } from "@/lib/config";
 import { payoutConfetti } from "@/lib/confetti";
@@ -117,6 +119,7 @@ export default function CircleDetailPage() {
         <TabsList>
           <TabsTrigger value="rounds">Rounds</TabsTrigger>
           <TabsTrigger value="members">Members</TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
           <TabsTrigger value="rules">Rules</TabsTrigger>
         </TabsList>
         <TabsContent value="rounds">
@@ -124,6 +127,9 @@ export default function CircleDetailPage() {
         </TabsContent>
         <TabsContent value="members">
           <MembersTab b={b} />
+        </TabsContent>
+        <TabsContent value="activity">
+          <CircleActivity b={b} now={now} />
         </TabsContent>
         <TabsContent value="rules">
           <RulesTab b={b} />
@@ -357,6 +363,27 @@ function RoundsTimeline({ b }: { b: CircleBundle }) {
           );
         })}
       </ol>
+    </Card>
+  );
+}
+
+function CircleActivity({ b, now }: { b: CircleBundle; now: number }) {
+  const me = useMe()!;
+  const events = useEvents();
+  const items = useMemo(
+    () => circleActivity(b.circle.id, events.data ?? [], { nameOf, now, circles: [b] }, me.address),
+    [b, events.data, now, me.address],
+  );
+  return (
+    <Card className="py-2">
+      {events.isLoading ? (
+        <div className="space-y-3 py-3">
+          <Skeleton className="h-10" />
+          <Skeleton className="h-10" />
+        </div>
+      ) : (
+        <ActivityFeed items={items} now={now} limit={10} empty="Nothing has happened in this circle yet." />
+      )}
     </Card>
   );
 }
