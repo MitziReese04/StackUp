@@ -1,11 +1,11 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CircleAlert, ExternalLink, GraduationCap, Info, Landmark, ShieldCheck } from "lucide-react";
+import { Check, CircleAlert, ExternalLink, Info, Landmark, ShieldCheck } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { useTx } from "@/components/tx-sheet";
+import { useTx, type TxHelpers } from "@/components/tx-sheet";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
@@ -13,43 +13,57 @@ import { Field, Input, Skeleton } from "@/components/ui/misc";
 import { circleUsdcTopUpXdr, circleUsdcWallet, xlmFor } from "@/lib/circle-usdc";
 import { EXPERT_URL, knownName } from "@/lib/config";
 import { shortAddress, toUnits } from "@/lib/format";
+import {
+  cleanMilestone,
+  feeOf,
+  isPurpose,
+  MILESTONE_MAX,
+  PURPOSES,
+  purposeOf,
+  safePay,
+  TW_FEE_PCT,
+  type PurposeId,
+  type SafePayEscrow,
+  type SafePayStatus,
+  type StepBody,
+} from "@/lib/safe-pay";
 import { useMe, type Me } from "@/lib/store";
-import { feeOf, MILESTONE, SCHOOL_NAME, tuition, TW_FEE_PCT, type TuitionEscrow, type TuitionStatus } from "@/lib/tuition";
-import type { TxHelpers } from "@/components/tx-sheet";
 import { cn } from "@/lib/utils";
 
 const fmt = (n: number | string, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: d });
 
-export default function TuitionPage() {
+export default function SafePayPage() {
   return (
     <Suspense>
-      <Tuition />
+      <SafePay />
     </Suspense>
   );
 }
 
-function Tuition() {
+function SafePay() {
   const me = useMe()!;
-  const vault = useSearchParams().get("vault");
+  const params = useSearchParams();
+  const vault = params.get("vault");
+  const purpose = params.get("purpose");
   const overview = useQuery({
-    queryKey: ["tuition", me.address],
-    queryFn: () => tuition.overview(me.address),
+    queryKey: ["safe-pay", me.address],
+    queryFn: () => safePay.overview(me.address),
     refetchInterval: 10_000,
     retry: false,
   });
   const o = overview.data;
-  const isSchool = Boolean(o && me.address === o.school.address);
+  const isPayee = Boolean(o && me.address === o.payee.address);
   const down = Boolean(o?.enabled && !o.available) || overview.isError;
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-h1 font-bold text-heading">Tuition</h1>
+          <h1 className="text-h1 font-bold text-heading">Safe Pay</h1>
           <p className="text-ink-2">
-            {isSchool
-              ? "Tuition escrows paid to your school. Confirm enrolment, and the payer releases the money to you."
-              : "Pay tuition into an escrow. The school confirms enrolment, then you release it: the money can only go to the school, and only when you say so."}
+            {isPayee
+              ? "Escrow payments made to you. Confirm when you've done your part, and the payer releases the money to you."
+              : "Pay into an escrow for tuition, rent, a repair or a purchase. The payee confirms they've done their part, then you release it: the money can only go to them, and only when you say so."}
           </p>
         </div>
         <Chip tone="sky">Trustless Work · testnet</Chip>
@@ -69,46 +83,70 @@ function Tuition() {
         <Skeleton className="h-64 w-full" />
       ) : o && !o.enabled ? (
         <EmptyState
-          title="Tuition escrows aren't set up"
+          title="Safe Pay isn't set up"
           text="Add a Trustless Work testnet API key as TRUSTLESS_WORK_API_KEY in web/.env.local and run scripts/setup.sh, then restart the app."
         />
       ) : (
         <>
-          {!isSchool && o && <NewEscrow me={me} school={o.school} disabled={down} fromVault={vault} />}
-          <EscrowList me={me} escrows={o?.escrows ?? []} isSchool={isSchool} disabled={down} loading={overview.isFetching && !o} />
+          {!isPayee && o && (
+            <NewPayment me={me} payee={o.payee} disabled={down} fromVault={vault} initialPurpose={isPurpose(purpose) ? purpose : "tuition"} />
+          )}
+          <EscrowList me={me} escrows={o?.escrows ?? []} isPayee={isPayee} payeeName={o?.payee.name ?? ""} disabled={down} />
         </>
       )}
     </div>
   );
 }
 
-function NewEscrow({ me, school, disabled, fromVault }: { me: Me; school: { name: string; address: string }; disabled: boolean; fromVault: string | null }) {
+function NewPayment({
+  me,
+  payee,
+  disabled,
+  fromVault,
+  initialPurpose,
+}: {
+  me: Me;
+  payee: { name: string; address: string };
+  disabled: boolean;
+  fromVault: string | null;
+  initialPurpose: PurposeId;
+}) {
   const { run, busy } = useTx();
   const qc = useQueryClient();
+  const [purpose, setPurpose] = useState<PurposeId>(initialPurpose);
+  const [milestone, setMilestone] = useState<string>(purposeOf(initialPurpose).milestone);
   const [amount, setAmount] = useState("50");
   const n = Number(amount.replace(/,/g, ""));
-  const valid = n >= 1 && n <= 1000;
+  const validAmount = n >= 1 && n <= 1000;
+  const m = cleanMilestone(milestone);
+  const validMilestone = m.length >= 3;
+  const p = purposeOf(purpose);
   const wallet = useQuery({ queryKey: ["circle-usdc", me.address], queryFn: () => circleUsdcWallet(me.address), refetchInterval: 15_000 });
-  const short = valid && wallet.data ? Math.max(0, n - wallet.data.usdc) : 0;
+  const short = validAmount && wallet.data ? Math.max(0, n - wallet.data.usdc) : 0;
   const swap = useQuery({ queryKey: ["xlm-for", short.toFixed(2)], queryFn: () => xlmFor(short), enabled: short > 0, staleTime: 20_000 });
-  const fee = valid ? feeOf(n) : 0;
+  const fee = validAmount ? feeOf(n) : 0;
+
+  const choose = (id: PurposeId) => {
+    setPurpose(id);
+    setMilestone(purposeOf(id).milestone);
+  };
 
   const pay = () =>
     run({
-      title: `Pay ${fmt(n)} USDC tuition into escrow`,
+      title: `Pay ${fmt(n)} USDC into escrow`,
       kind: "token",
-      amount: { units: toUnits(String(n)) ?? BigInt(0), caption: `To ${school.name}, held in escrow` },
+      amount: { units: toUnits(String(n)) ?? BigInt(0), caption: `${p.emoji} ${p.label} · to ${payee.name}, held in escrow` },
       action: async (h) => {
         const top = await circleUsdcTopUpXdr(h.address, n);
         if (top) await h.sendXdr(top.xdr); // trustline and/or XLM → Circle USDC swap
-        const { contractId } = await step(h, { action: "deploy", amount: n });
+        const { contractId } = await step(h, { action: "deploy", amount: n, purpose, milestone: m });
         await step(h, { action: "fund", contractId });
         return { contractId };
       },
-      successTitle: "Tuition is in escrow",
-      successText: `${school.name} can confirm enrolment now. The money stays locked until you release it.`,
+      successTitle: "Your payment is in escrow",
+      successText: `${payee.name} can confirm “${m}” now. The money stays locked until you release it.`,
       onSuccess: () => {
-        void qc.invalidateQueries({ queryKey: ["tuition"] });
+        void qc.invalidateQueries({ queryKey: ["safe-pay"] });
         void qc.invalidateQueries({ queryKey: ["circle-usdc"] });
       },
     });
@@ -117,29 +155,63 @@ function NewEscrow({ me, school, disabled, fromVault }: { me: Me; school: { name
     <Card className="space-y-5">
       <div className="flex items-center gap-3">
         <span className="flex size-11 items-center justify-center rounded-full bg-primary-soft text-primary">
-          <GraduationCap className="size-5" />
+          <ShieldCheck className="size-5" />
         </span>
         <div>
-          <h2 className="text-h3 font-semibold text-heading">Pay tuition</h2>
-          <p className="text-small text-muted">
-            {school.name} · {MILESTONE.toLowerCase()}
-          </p>
+          <h2 className="text-h3 font-semibold text-heading">Pay safely</h2>
+          <p className="text-small text-muted">To {payee.name} (demo payee)</p>
         </div>
       </div>
+
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-small font-semibold text-ink">What are you paying for?</legend>
+        <div className="flex flex-wrap gap-2">
+          {PURPOSES.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              aria-pressed={purpose === x.id}
+              onClick={() => choose(x.id)}
+              className={cn(
+                "rounded-full border px-3.5 py-1.5 text-small font-semibold transition-colors",
+                purpose === x.id ? "border-primary bg-primary-soft text-primary" : "border-line-strong text-ink-2 hover:bg-surface-2",
+              )}
+            >
+              <span aria-hidden>{x.emoji}</span> {x.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <Field
+        label="The payee must confirm"
+        htmlFor="sp-milestone"
+        error={milestone && !validMilestone ? "Describe what they must confirm (at least 3 characters)." : undefined}
+      >
+        <Input
+          id="sp-milestone"
+          value={milestone}
+          maxLength={MILESTONE_MAX}
+          placeholder="e.g. Laptop delivered and working"
+          onChange={(e) => setMilestone(e.target.value)}
+        />
+      </Field>
+
       <WalletNote fromVault={fromVault} />
-      <Field label="Tuition (USDC)" htmlFor="tuition-amount">
-        <Input id="tuition-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="num" />
+
+      <Field label="Amount (USDC)" htmlFor="sp-amount">
+        <Input id="sp-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="num" />
       </Field>
       <dl className="num space-y-2 rounded-[16px] border border-line p-4 text-small">
-        <Row k="Into escrow now" v={`${valid ? fmt(n, 7) : "—"} USDC`} />
+        <Row k="Into escrow now" v={`${validAmount ? fmt(n, 7) : "—"} USDC`} />
         <Row
           k={`Trustless Work fee (${TW_FEE_PCT}%, on release)`}
-          v={`−${valid ? fmt(fee, 7) : "—"} USDC`}
+          v={`−${validAmount ? fmt(fee, 7) : "—"} USDC`}
           hint="Trustless Work's protocol fee, charged on testnet too. StackUp adds no fee."
         />
         <div className="flex items-baseline justify-between border-t border-line pt-2">
-          <dt className="font-sans font-semibold text-ink">{school.name} receives</dt>
-          <dd className="font-semibold">{valid ? fmt(n - fee, 7) : "—"} USDC</dd>
+          <dt className="font-sans font-semibold text-ink">{payee.name} receives</dt>
+          <dd className="font-semibold">{validAmount ? fmt(n - fee, 7) : "—"} USDC</dd>
         </div>
       </dl>
       <p className="text-small text-muted">
@@ -152,7 +224,7 @@ function NewEscrow({ me, school, disabled, fromVault }: { me: Me; school: { name
             : "Couldn't read your wallet's balances."}
       </p>
       <div className="flex justify-end">
-        <Button size="lg" disabled={!valid || busy || disabled || !school.address} onClick={pay}>
+        <Button size="lg" disabled={!validAmount || !validMilestone || busy || disabled || !payee.address} onClick={pay}>
           <ShieldCheck /> Create & fund escrow
         </Button>
       </div>
@@ -185,83 +257,84 @@ function Row({ k, v, hint }: { k: string; v: string; hint?: string }) {
 }
 
 /** One escrow step: Trustless Work builds it, our server checks it, the active persona/wallet signs, Trustless Work submits it. */
-async function step(h: TxHelpers, b: { action: "deploy" | "fund" | "mark" | "approve" | "release"; contractId?: string; amount?: number }) {
+async function step(h: TxHelpers, b: Omit<StepBody, "address">) {
   h.setStep("preparing");
-  const { xdr } = await tuition.build({ ...b, address: h.address });
+  const { xdr } = await safePay.build({ ...b, address: h.address });
   const signedXdr = await h.signXdr(xdr);
-  const r = await tuition.submit({ ...b, address: h.address, signedXdr });
+  const r = await safePay.submit({ ...b, address: h.address, signedXdr });
   h.track(r.hash);
   return { contractId: r.contractId ?? b.contractId ?? "" };
 }
 
-const STEPS: Array<[TuitionStatus, string]> = [
+const STEPS: Array<[SafePayStatus, string]> = [
   ["funded", "Funded"],
-  ["marked", "Enrolment confirmed"],
+  ["marked", "Confirmed by payee"],
   ["approved", "Approved"],
-  ["released", "Paid to school"],
+  ["released", "Paid to payee"],
 ];
-const ORDER: TuitionStatus[] = ["created", "funded", "marked", "approved", "released"];
+const ORDER: SafePayStatus[] = ["created", "funded", "marked", "approved", "released"];
 
-function EscrowList({ me, escrows, isSchool, disabled, loading }: { me: Me; escrows: TuitionEscrow[]; isSchool: boolean; disabled: boolean; loading: boolean }) {
-  if (loading) return <Skeleton className="h-40 w-full" />;
+function EscrowList({ me, escrows, isPayee, payeeName, disabled }: { me: Me; escrows: SafePayEscrow[]; isPayee: boolean; payeeName: string; disabled: boolean }) {
   return (
     <section className="space-y-3" aria-labelledby="escrows">
       <h2 id="escrows" className="text-h3 font-semibold text-heading">
-        {isSchool ? "Tuition paid to you" : "Your tuition escrows"}
+        {isPayee ? "Payments to you" : "Your escrow payments"}
       </h2>
       {escrows.length === 0 ? (
         <p className="rounded-[16px] border border-dashed border-line-strong p-5 text-center text-ink-2">
-          {isSchool ? "No tuition escrows yet. They appear here as soon as a family funds one." : "No tuition escrows yet."}
+          {isPayee ? `No escrow payments to ${payeeName} yet. They appear here as soon as someone funds one.` : "No escrow payments yet."}
         </p>
       ) : (
-        escrows.map((e) => <EscrowCard key={e.contractId} e={e} me={me} isSchool={isSchool} disabled={disabled} />)
+        escrows.map((e) => <EscrowCard key={e.contractId} e={e} me={me} isPayee={isPayee} payeeName={payeeName} disabled={disabled} />)
       )}
     </section>
   );
 }
 
-function EscrowCard({ e, me, isSchool, disabled }: { e: TuitionEscrow; me: Me; isSchool: boolean; disabled: boolean }) {
+function EscrowCard({ e, me, isPayee, payeeName, disabled }: { e: SafePayEscrow; me: Me; isPayee: boolean; payeeName: string; disabled: boolean }) {
   const { run, busy } = useTx();
   const qc = useQueryClient();
   const at = ORDER.indexOf(e.status);
-  const done = () => void qc.invalidateQueries({ queryKey: ["tuition"] });
+  const done = () => void qc.invalidateQueries({ queryKey: ["safe-pay"] });
   const units = toUnits(e.amount) ?? BigInt(0);
-  const payer = knownName(e.approver)?.name ?? shortAddress(e.approver);
+  const payer = knownName(e.payer)?.name ?? shortAddress(e.payer);
+  const p = purposeOf(e.purpose);
+  const ms = e.milestone.description;
 
   let action: React.ReactNode = null;
-  if (isSchool && e.status === "funded") {
+  if (isPayee && e.status === "funded") {
     action = (
       <Button
         disabled={busy || disabled}
         onClick={() =>
           run({
-            title: "Confirm enrolment",
+            title: `Confirm: ${ms}`,
             kind: "other",
             action: (h) => step(h, { action: "mark", contractId: e.contractId }),
-            successTitle: "Enrolment confirmed",
-            successText: `${payer} can now approve and release the tuition to you.`,
+            successTitle: "Confirmed",
+            successText: `${payer} can now approve and release the payment to you.`,
             onSuccess: done,
           })
         }
       >
-        <Check /> Confirm enrolment
+        <Check /> Confirm
       </Button>
     );
-  } else if (!isSchool && me.address === e.approver && (e.status === "marked" || e.status === "approved")) {
+  } else if (!isPayee && me.address === e.payer && (e.status === "marked" || e.status === "approved")) {
     action = (
       <Button
         disabled={busy || disabled}
         onClick={() =>
           run({
-            title: "Approve & release tuition",
+            title: "Approve & release payment",
             kind: "other",
-            amount: { units, caption: `Released to ${SCHOOL_NAME}` },
+            amount: { units, caption: `Released to ${payeeName}` },
             action: async (h) => {
               if (e.status === "marked") await step(h, { action: "approve", contractId: e.contractId });
               await step(h, { action: "release", contractId: e.contractId });
             },
-            successTitle: "Tuition paid",
-            successText: `${SCHOOL_NAME} received ${fmt(e.schoolGets, 7)} USDC; Trustless Work kept its ${TW_FEE_PCT}% fee (${fmt(e.fee, 7)} USDC).`,
+            successTitle: "Payment released",
+            successText: `${payeeName} received ${fmt(e.payeeGets, 7)} USDC; Trustless Work kept its ${TW_FEE_PCT}% fee (${fmt(e.fee, 7)} USDC).`,
             onSuccess: done,
           })
         }
@@ -269,22 +342,22 @@ function EscrowCard({ e, me, isSchool, disabled }: { e: TuitionEscrow; me: Me; i
         <Landmark /> {e.status === "marked" ? "Approve & release" : "Release"}
       </Button>
     );
-  } else if (!isSchool && e.status === "created") {
+  } else if (!isPayee && e.status === "created") {
     action = (
       <Button
         variant="secondary"
         disabled={busy || disabled}
         onClick={() =>
           run({
-            title: "Fund tuition escrow",
+            title: "Fund escrow",
             kind: "token",
-            amount: { units, caption: `To ${SCHOOL_NAME}, held in escrow` },
+            amount: { units, caption: `To ${payeeName}, held in escrow` },
             action: async (h) => {
               const top = await circleUsdcTopUpXdr(h.address, Number(e.amount));
               if (top) await h.sendXdr(top.xdr);
               await step(h, { action: "fund", contractId: e.contractId });
             },
-            successTitle: "Tuition is in escrow",
+            successTitle: "Your payment is in escrow",
             onSuccess: done,
           })
         }
@@ -298,22 +371,25 @@ function EscrowCard({ e, me, isSchool, disabled }: { e: TuitionEscrow; me: Me; i
     e.status === "created"
       ? "Not funded yet."
       : e.status === "funded"
-        ? isSchool
-          ? "Confirm enrolment to let the payer release it."
-          : `Waiting for ${SCHOOL_NAME} to confirm enrolment.`
+        ? isPayee
+          ? `Confirm “${ms}” to let ${payer} release it.`
+          : `Waiting for ${payeeName} to confirm: ${ms}.`
         : e.status === "marked" || e.status === "approved"
-          ? isSchool
+          ? isPayee
             ? `Waiting for ${payer} to release it.`
-            : "Enrolment confirmed. Release the tuition when you're ready."
+            : `${payeeName} confirmed: ${ms}. Release the payment when you're happy.`
           : e.status === "released"
-            ? `Paid: ${fmt(e.schoolGets, 7)} USDC to ${SCHOOL_NAME} · ${fmt(e.fee, 7)} USDC Trustless Work fee (${TW_FEE_PCT}%).`
+            ? `Paid: ${fmt(e.payeeGets, 7)} USDC to ${payeeName} · ${fmt(e.fee, 7)} USDC Trustless Work fee (${TW_FEE_PCT}%).`
             : "In dispute: StackUp's admin resolves it.";
 
   return (
     <Card className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="font-semibold text-heading">{isSchool ? `From ${payer}` : `To ${SCHOOL_NAME}`}</p>
+          <p className="text-small font-semibold text-muted">
+            <span aria-hidden>{p.emoji}</span> {p.label}
+          </p>
+          <p className="font-semibold text-heading">{isPayee ? `From ${payer}` : `To ${payeeName}`}</p>
           <p className="num text-h3 font-bold text-ink">
             {fmt(e.amount, 7)} <span className="text-small font-semibold text-muted">USDC</span>
           </p>

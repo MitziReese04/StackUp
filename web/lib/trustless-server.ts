@@ -13,16 +13,20 @@ import {
 } from "@stellar/stellar-sdk";
 import {
   feeOf,
-  MILESTONE,
-  SCHOOL_NAME,
+  cleanMilestone,
+  isPurpose,
+  PAYEE_NAME,
+  purposeOf,
   TW_FEE_PCT,
-  type TuitionAction,
-  type TuitionEscrow,
-  type TuitionOverview,
-  type TuitionStatus,
-} from "./tuition";
+  type PurposeId,
+  type SafePayAction,
+  type SafePayEscrow,
+  type SafePayOverview,
+  type SafePayStatus,
+  type StepBody,
+} from "./safe-pay";
 
-// Trustless Work (https://trustlesswork.com): escrow contracts on Soroban, driven through its REST
+// Safe Pay through Trustless Work (https://trustlesswork.com): escrow contracts on Soroban, driven through its REST
 // API. The API returns unsigned transactions; StackUp checks each one here before anyone signs it,
 // checks it again after signing, and submits it through Trustless Work so the escrow is indexed.
 // Testnet only. The API key never leaves the server and is never logged.
@@ -32,14 +36,24 @@ const KEY = process.env.TRUSTLESS_WORK_API_KEY ?? "";
 const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const PASSPHRASE = process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015";
 const TESTNET = PASSPHRASE === "Test SDF Network ; September 2015";
-const SCHOOL = process.env.NEXT_PUBLIC_PERSONA_SCHOOL ?? "";
+/** The demo payee persona (the fictional school). */
+const PAYEE = process.env.NEXT_PUBLIC_PERSONA_SCHOOL ?? "";
 const ADMIN = process.env.NEXT_PUBLIC_PERSONA_ADMIN ?? "";
 
 /** Circle's testnet USDC, as a Stellar Asset Contract. Escrows must hold exactly this token. */
 const USDC_SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 const USDC_ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 const DEPLOY_FN = "tw_new_single_release_escrow";
-const ENGAGEMENT_PREFIX = "stackup-tuition-";
+// Engagement ids: "stackup-safepay-<purpose>-<ms>". Escrows made before the rename used "stackup-tuition-<ms>".
+const ENGAGEMENT_PREFIX = "stackup-safepay-";
+const LEGACY_PREFIX = "stackup-tuition-";
+const isOurs = (id: unknown) => typeof id === "string" && (id.startsWith(ENGAGEMENT_PREFIX) || id.startsWith(LEGACY_PREFIX));
+function purposeFromEngagement(id: string): PurposeId {
+  if (id.startsWith(LEGACY_PREFIX)) return "tuition";
+  const p = id.slice(ENGAGEMENT_PREFIX.length).split("-")[0];
+  return isPurpose(p) ? p : "other";
+}
+const engagementTime = (id: string) => Number(id.split("-").pop()) || 0;
 const TIMEOUT_MS = 10_000;
 const LIST_CACHE_MS = 15_000;
 const MAX_AMOUNT = 1_000;
@@ -53,12 +67,12 @@ export class HttpError extends Error {
   }
 }
 
-export const tuitionEnabled = () => Boolean(KEY && SCHOOL && ADMIN && TESTNET);
+export const safePayEnabled = () => Boolean(KEY && PAYEE && ADMIN && TESTNET);
 
 function requireEnabled() {
-  if (!TESTNET) throw new HttpError(403, "Tuition escrows only run on Stellar testnet.");
-  if (!KEY) throw new HttpError(503, "Tuition escrows aren't set up: TRUSTLESS_WORK_API_KEY is missing.");
-  if (!SCHOOL || !ADMIN) throw new HttpError(503, "The school persona isn't configured. Run scripts/setup.sh.");
+  if (!TESTNET) throw new HttpError(403, "Safe Pay only runs on Stellar testnet.");
+  if (!KEY) throw new HttpError(503, "Safe Pay isn't set up: TRUSTLESS_WORK_API_KEY is missing.");
+  if (!PAYEE || !ADMIN) throw new HttpError(503, "The demo payee persona isn't configured. Run scripts/setup.sh.");
 }
 
 const stroops = (n: number) => BigInt(Math.round(n * 1e7));
@@ -125,23 +139,22 @@ interface ChainEscrow {
   trustline: { address: string };
 }
 
-/** Reads a StackUp tuition escrow from the chain and refuses anything else. */
+/** Reads a StackUp Safe Pay escrow from the chain and refuses anything else. */
 async function readEscrow(contractId: string): Promise<{ e: ChainEscrow; balance: bigint }> {
   if (!StrKey.isValidContract(contractId)) throw new HttpError(400, "Invalid escrow address.");
   const [e, balance] = await Promise.all([
     simulate(contractId, "get_escrow") as Promise<ChainEscrow>,
     simulate(USDC_SAC, "balance", nativeToScVal(Address.fromString(contractId), { type: "address" })) as Promise<bigint>,
   ]);
-  if (!isTuition(e)) throw new HttpError(403, "That isn't a StackUp tuition escrow.");
+  if (!isSafePay(e)) throw new HttpError(403, "That isn't a StackUp Safe Pay escrow.");
   return { e, balance: BigInt(balance ?? 0) };
 }
 
-function isTuition(e: ChainEscrow): boolean {
+function isSafePay(e: ChainEscrow): boolean {
   return (
-    typeof e?.engagement_id === "string" &&
-    e.engagement_id.startsWith(ENGAGEMENT_PREFIX) &&
-    e.roles?.receiver === SCHOOL &&
-    e.roles?.service_provider === SCHOOL &&
+    isOurs(e?.engagement_id) &&
+    e.roles?.receiver === PAYEE &&
+    e.roles?.service_provider === PAYEE &&
     e.roles?.platform === ADMIN &&
     e.roles?.dispute_resolver === ADMIN &&
     e.roles?.approver === e.roles?.release_signer &&
@@ -150,7 +163,7 @@ function isTuition(e: ChainEscrow): boolean {
   );
 }
 
-function statusOf(e: ChainEscrow, balance: bigint): TuitionStatus {
+function statusOf(e: ChainEscrow, balance: bigint): SafePayStatus {
   const m = e.milestones[0];
   if (e.flags.released) return "released";
   if (e.flags.disputed) return "disputed";
@@ -160,19 +173,20 @@ function statusOf(e: ChainEscrow, balance: bigint): TuitionStatus {
   return "created";
 }
 
-function view(contractId: string, e: ChainEscrow, balance: bigint): TuitionEscrow {
+function view(contractId: string, e: ChainEscrow, balance: bigint): SafePayEscrow {
   const amount = Number(e.amount) / 1e7;
   const fee = feeOf(amount);
-  const m = e.milestones[0] ?? { description: MILESTONE, status: "pending", evidence: "", approved: false };
+  const m = e.milestones[0] ?? { description: "", status: "pending", evidence: "", approved: false };
   return {
     contractId,
+    purpose: purposeFromEngagement(e.engagement_id),
     title: e.title,
     amount: decimal(e.amount),
     balance: decimal(balance),
     fee: fee.toFixed(7).replace(/\.?0+$/, ""),
-    schoolGets: (amount - fee).toFixed(7).replace(/\.?0+$/, ""),
-    approver: e.roles.approver,
-    school: e.roles.receiver,
+    payeeGets: (amount - fee).toFixed(7).replace(/\.?0+$/, ""),
+    payer: e.roles.approver,
+    payee: e.roles.receiver,
     milestone: { description: m.description, status: m.status, evidence: m.evidence, approved: m.approved },
     status: statusOf(e, balance),
   };
@@ -181,10 +195,12 @@ function view(contractId: string, e: ChainEscrow, balance: bigint): TuitionEscro
 // ------------------------------------------------------------------ transaction checks
 
 interface Expect {
-  action: TuitionAction;
+  action: SafePayAction;
   signer: string;
   contractId?: string;
   amount?: bigint; // deploy: the escrow amount; fund: the amount sent
+  purpose?: PurposeId; // deploy
+  milestone?: string; // deploy
 }
 
 /** Finds the escrow struct (the object with roles + amount) inside decoded call arguments. */
@@ -233,15 +249,16 @@ async function checkXdr(xdrB64: string, x: Expect): Promise<void> {
     if (args[0] !== x.signer) throw bad("it deploys for another account");
     const e = findEscrow(args);
     if (!e) throw bad("it has no escrow settings");
-    const want = { approver: x.signer, release_signer: x.signer, receiver: SCHOOL, service_provider: SCHOOL, platform: ADMIN, dispute_resolver: ADMIN };
+    const want = { approver: x.signer, release_signer: x.signer, receiver: PAYEE, service_provider: PAYEE, platform: ADMIN, dispute_resolver: ADMIN };
     for (const [k, v] of Object.entries(want)) if (e.roles[k as keyof ChainEscrow["roles"]] !== v) throw bad(`its ${k} role is wrong`);
     if (BigInt(e.amount) !== x.amount) throw bad("its amount is wrong");
     if (e.trustline?.address !== USDC_SAC) throw bad("it isn't in Circle's testnet USDC");
     if (Number(e.platform_fee) !== 0) throw bad("it adds a platform fee");
-    if (!String(e.engagement_id).startsWith(ENGAGEMENT_PREFIX)) throw bad("it isn't a StackUp tuition escrow");
+    if (!String(e.engagement_id).startsWith(`${ENGAGEMENT_PREFIX}${x.purpose}-`)) throw bad("it isn't a StackUp Safe Pay escrow");
+    if (e.milestones?.length !== 1 || e.milestones[0].description !== x.milestone) throw bad("its milestone is wrong");
     return;
   }
-  const fns: Record<Exclude<TuitionAction, "deploy">, string> = {
+  const fns: Record<Exclude<SafePayAction, "deploy">, string> = {
     fund: "fund_escrow",
     mark: "change_milestone_status",
     approve: "approve_milestone",
@@ -259,7 +276,7 @@ async function checkXdr(xdrB64: string, x: Expect): Promise<void> {
 
 // ------------------------------------------------------------------ public API
 
-let listCache = new Map<string, { at: number; v: TuitionOverview }>();
+let listCache = new Map<string, { at: number; v: SafePayOverview }>();
 
 interface TwListItem {
   contractId?: string;
@@ -267,14 +284,14 @@ interface TwListItem {
   createdAt?: unknown;
 }
 
-/** Escrows where `address` is the payer or the school, newest first, with live on-chain status. */
-export async function overview(address: string): Promise<TuitionOverview> {
-  const base: TuitionOverview = { enabled: tuitionEnabled(), available: false, school: { name: SCHOOL_NAME, address: SCHOOL }, feePct: TW_FEE_PCT, escrows: [] };
+/** Escrows where `address` is the payer or the payee, newest first, with live on-chain status. */
+export async function overview(address: string): Promise<SafePayOverview> {
+  const base: SafePayOverview = { enabled: safePayEnabled(), available: false, payee: { name: PAYEE_NAME, address: PAYEE }, feePct: TW_FEE_PCT, escrows: [] };
   if (!base.enabled) return base;
   const hit = listCache.get(address);
   if (hit && Date.now() - hit.at < LIST_CACHE_MS) return hit.v;
 
-  const role = address === SCHOOL ? "serviceProvider" : "approver";
+  const role = address === PAYEE ? "serviceProvider" : "approver";
   let items: TwListItem[];
   try {
     const r = await tw<unknown>("GET", `/helper/get-escrows-by-role?role=${role}&roleAddress=${address}`);
@@ -285,8 +302,8 @@ export async function overview(address: string): Promise<TuitionOverview> {
   const ids = [
     ...new Set(
       items
-        .filter((i) => typeof i.contractId === "string" && String(i.engagementId ?? "").startsWith(ENGAGEMENT_PREFIX))
-        .sort((a, b) => String(b.engagementId).localeCompare(String(a.engagementId))) // engagement ids end in a timestamp
+        .filter((i) => typeof i.contractId === "string" && isOurs(i.engagementId))
+        .sort((a, b) => engagementTime(String(b.engagementId)) - engagementTime(String(a.engagementId))) // ids end in a timestamp
         .map((i) => i.contractId as string),
     ),
   ].slice(0, 10);
@@ -301,7 +318,7 @@ export async function overview(address: string): Promise<TuitionOverview> {
         }
       }),
     )
-  ).filter((x): x is TuitionEscrow => x !== null);
+  ).filter((x): x is SafePayEscrow => x !== null);
   const v = { ...base, available: true, escrows };
   listCache.set(address, { at: Date.now(), v });
   return v;
@@ -313,14 +330,17 @@ function forget(...addresses: string[]) {
 }
 
 /** Validates who may do what, and the amounts, from the chain. Returns the checks for checkXdr. */
-async function expectFor(b: { action: TuitionAction; address: string; contractId?: string; amount?: number }): Promise<Expect> {
+async function expectFor(b: StepBody): Promise<Expect> {
   requireEnabled();
   if (!StrKey.isValidEd25519PublicKey(b.address)) throw new HttpError(400, "Invalid wallet address.");
   if (b.action === "deploy") {
-    if (b.address === SCHOOL || b.address === ADMIN) throw new HttpError(400, "Pick a saver to pay tuition, not the school or admin.");
+    if (b.address === PAYEE || b.address === ADMIN) throw new HttpError(400, `Pay as a saver, not as ${PAYEE_NAME} or admin.`);
     const amount = Number(b.amount);
-    if (!(amount >= 1 && amount <= MAX_AMOUNT)) throw new HttpError(400, `Tuition must be between 1 and ${MAX_AMOUNT} USDC.`);
-    return { action: "deploy", signer: b.address, amount: stroops(amount) };
+    if (!(amount >= 1 && amount <= MAX_AMOUNT)) throw new HttpError(400, `Payments must be between 1 and ${MAX_AMOUNT} USDC.`);
+    if (!isPurpose(b.purpose)) throw new HttpError(400, "Pick what you're paying for.");
+    const milestone = cleanMilestone(typeof b.milestone === "string" ? b.milestone : "");
+    if (milestone.length < 3) throw new HttpError(400, "Describe what the payee must confirm (at least 3 characters).");
+    return { action: "deploy", signer: b.address, amount: stroops(amount), purpose: b.purpose, milestone };
   }
   const { e, balance } = await readEscrow(b.contractId ?? "");
   const st = statusOf(e, balance);
@@ -333,12 +353,12 @@ async function expectFor(b: { action: TuitionAction; address: string; contractId
       if (st !== "created") throw new HttpError(409, "This escrow is already funded.");
       return { action: "fund", signer: b.address, contractId: b.contractId, amount: e.amount - balance };
     case "mark":
-      need(b.address === e.roles.service_provider, SCHOOL_NAME, "");
-      if (st !== "funded") throw new HttpError(409, st === "created" ? "Wait until the escrow is funded." : "Enrolment is already confirmed.");
+      need(b.address === e.roles.service_provider, PAYEE_NAME, "");
+      if (st !== "funded") throw new HttpError(409, st === "created" ? "Wait until the escrow is funded." : "Already confirmed.");
       return { action: "mark", signer: b.address, contractId: b.contractId };
     case "approve":
       need(b.address === e.roles.approver, "the payer", "");
-      if (st !== "marked") throw new HttpError(409, st === "approved" ? "Already approved." : "Wait for the school to confirm enrolment.");
+      if (st !== "marked") throw new HttpError(409, st === "approved" ? "Already approved." : `Wait for ${PAYEE_NAME} to confirm.`);
       return { action: "approve", signer: b.address, contractId: b.contractId };
     case "release":
       need(b.address === e.roles.release_signer, "the payer", "");
@@ -348,7 +368,7 @@ async function expectFor(b: { action: TuitionAction; address: string; contractId
 }
 
 /** Asks Trustless Work for one step's unsigned transaction and checks it. */
-export async function build(b: { action: TuitionAction; address: string; contractId?: string; amount?: number }): Promise<{ xdr: string }> {
+export async function build(b: StepBody): Promise<{ xdr: string }> {
   const x = await expectFor(b);
   let r: { unsignedTransaction?: string };
   switch (x.action) {
@@ -356,20 +376,20 @@ export async function build(b: { action: TuitionAction; address: string; contrac
       const amount = Number(x.amount) / 1e7;
       r = await tw("POST", "/deployer/single-release", {
         signer: x.signer,
-        engagementId: `${ENGAGEMENT_PREFIX}${Date.now()}`,
-        title: `Tuition: ${SCHOOL_NAME}`,
-        description: `StackUp tuition escrow on Stellar testnet. ${MILESTONE}, then the payer releases it to the school.`,
+        engagementId: `${ENGAGEMENT_PREFIX}${x.purpose}-${Date.now()}`,
+        title: `Safe Pay · ${purposeOf(x.purpose).label}: ${PAYEE_NAME}`,
+        description: `StackUp Safe Pay escrow on Stellar testnet. The payee confirms "${x.milestone}", then the payer releases the money.`,
         roles: {
           approver: x.signer,
-          serviceProvider: SCHOOL,
+          serviceProvider: PAYEE,
           platformAddress: ADMIN,
           releaseSigner: x.signer,
           disputeResolver: ADMIN,
-          receiver: SCHOOL,
+          receiver: PAYEE,
         },
         amount,
         platformFee: 0,
-        milestones: [{ description: MILESTONE }],
+        milestones: [{ description: x.milestone }],
         trustline: { address: USDC_ISSUER, symbol: "USDC" },
       });
       break;
@@ -382,7 +402,7 @@ export async function build(b: { action: TuitionAction; address: string; contrac
         contractId: x.contractId,
         milestoneIndex: "0",
         newStatus: "Completed",
-        newEvidence: `Enrolment confirmed by ${SCHOOL_NAME} (demo)`,
+        newEvidence: `Confirmed by ${PAYEE_NAME} (demo)`,
         serviceProvider: x.signer,
       });
       break;
@@ -399,13 +419,7 @@ export async function build(b: { action: TuitionAction; address: string; contrac
 }
 
 /** Re-checks the signed transaction and submits it through Trustless Work (which indexes the escrow). */
-export async function submit(b: {
-  action: TuitionAction;
-  address: string;
-  contractId?: string;
-  amount?: number;
-  signedXdr: string;
-}): Promise<{ hash: string; contractId?: string }> {
+export async function submit(b: StepBody & { signedXdr: string }): Promise<{ hash: string; contractId?: string }> {
   const x = await expectFor(b);
   await checkXdr(b.signedXdr, x);
   const tx = TransactionBuilder.fromXDR(b.signedXdr, PASSPHRASE);
@@ -413,7 +427,7 @@ export async function submit(b: {
   const hash = Buffer.from(tx.hash()).toString("hex");
   const r = await tw<{ status?: string; contractId?: string; message?: string }>("POST", "/helper/send-transaction", { signedXdr: b.signedXdr });
   if (r.status && r.status !== "SUCCESS") throw new HttpError(502, friendly(r.message ?? "Stellar didn't accept the transaction."));
-  forget(b.address, SCHOOL);
+  forget(b.address, PAYEE);
   if (x.action === "deploy") {
     if (!r.contractId || !StrKey.isValidContract(r.contractId)) throw new HttpError(502, "Trustless Work didn't return the new escrow's address.");
     return { hash, contractId: r.contractId };

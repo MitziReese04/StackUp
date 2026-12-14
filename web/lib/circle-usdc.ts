@@ -4,7 +4,7 @@ import { Asset, BASE_FEE, Operation, TransactionBuilder } from "@stellar/stellar
 import { NETWORK_PASSPHRASE } from "./config";
 import { horizon } from "./stellar";
 import { FriendlyError } from "./errors";
-import { CIRCLE_USDC } from "./tuition";
+import { CIRCLE_USDC } from "./safe-pay";
 
 const asset = () => new Asset(CIRCLE_USDC.code, CIRCLE_USDC.issuer);
 const SLIPPAGE = 1.05; // the swap may cost up to 5% more XLM than quoted, never more

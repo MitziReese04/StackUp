@@ -24,7 +24,7 @@ export const REFLECTOR_FEEDS = {
   fx: "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W", // foreign exchange (EUR, CHF, …), base USD
 } as const;
 
-/** Trustless Work's single-release escrow deployer on testnet (each tuition escrow is its own contract). */
+/** Trustless Work's single-release escrow deployer on testnet (each Safe Pay escrow is its own contract). */
 export const TRUSTLESS_WORK_DEPLOYER = "CDHBR6AFWLSLZGAQSXGYRBUEMZHV4AYHH7EAXVOU5VKOV3P5LSERR37D";
 
 export const EXPERT_URL = "https://stellar.expert/explorer/testnet";
@@ -81,7 +81,7 @@ export const PERSONAS: Persona[] = [
     address: process.env.NEXT_PUBLIC_PERSONA_DAVE ?? "",
   },
   {
-    // Fictional demo school: receives tuition escrows (Trustless Work). Not a saver.
+    // Fictional demo school: the payee for Safe Pay escrows (Trustless Work). Not a saver.
     id: "school",
     name: "Sampaguita Demo College",
     city: "Manila",

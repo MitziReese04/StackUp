@@ -8,7 +8,7 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 - **Goal vaults.** You lock savings until a date. Family anywhere can top the vault up with a memo. Leaving early costs a penalty, which goes to a charity address. Guardians can approve a penalty-free emergency release, which covers one withdrawal.
 - **Proof of Savings.** Every vault and member gets a public certificate, built only from on-chain state and events. There is no database.
 - **Spend.** Scan a QR Ph or VietQR code and pay in pesos or đồng straight from your USDC, through the Gaian adapter (mock mode by default).
-- **Tuition escrow.** Pay a school through a [Trustless Work](https://trustlesswork.com) escrow: the school confirms enrolment, then you release the money. It can only ever go to the school, and only when you say so.
+- **Safe Pay (escrow).** Pay for something big (tuition, a rent deposit, a home repair, a purchase) through a [Trustless Work](https://trustlesswork.com) escrow: the payee confirms they've done their part, then you release the money. It can only ever go to the payee, and only when you say so.
 
 > ⚠️ **Testnet prototype. Unaudited. Not for real money.** The persona signing route refuses to run on any network except testnet.
 
@@ -25,7 +25,7 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 | Gaian (Spend) | **Mock by default** | In mock mode the on-chain transfer of StackUp test USDC is real but the bank payout is simulated. Live mode uses **Gaian's sandbox** on Stellar testnet: real API calls and real testnet payments, paid in XLM or Circle's testnet USDC. |
 | Exchange rates | **Live for USD, EUR, CHF** · **demo for PHP, VND, AED** | USD, EUR and CHF come from **Reflector's price oracles** on Stellar testnet and show their source and age ("Reflector · 2 min ago"). Reflector has no PHP, VND or AED feed, so those are fixed rates labelled "demo rate". If Reflector can't be reached, every currency falls back to a labelled demo rate. |
 | XLM fair-price check (Spend) | **Real oracle data** | When you pay a Gaian quote with XLM, Spend compares Reflector's XLM price with what Stellar's exchange would charge right now. |
-| Tuition escrow | **Real**, Trustless Work testnet | Real Trustless Work escrow contracts on testnet, in **Circle's testnet USDC**, paid from the wallet (not vault savings). Trustless Work takes a **0.3% fee on release**. The school is a fictional demo persona. Proof: escrow [`CDDFQT…IZ2Q`](https://stellar.expert/explorer/testnet/contract/CDDFQTNJU3TRKRUPRXC6YMV4JQYB26BEJU36DDVOWY65BHPFZZ6YIZ2Q), release [`4d2fe1…33d5`](https://stellar.expert/explorer/testnet/tx/4d2fe1ab7ff10d315a627a710472cd47e4b0fb3cb0a1990d852136f968fb33d5). |
+| Safe Pay escrow | **Real**, Trustless Work testnet | Real Trustless Work escrow contracts on testnet, in **Circle's testnet USDC**, paid from the wallet (not vault savings). Trustless Work takes a **0.3% fee on release**. The school is a fictional demo persona. Proof: escrow [`CDDFQT…IZ2Q`](https://stellar.expert/explorer/testnet/contract/CDDFQTNJU3TRKRUPRXC6YMV4JQYB26BEJU36DDVOWY65BHPFZZ6YIZ2Q), release [`4d2fe1…33d5`](https://stellar.expert/explorer/testnet/tx/4d2fe1ab7ff10d315a627a710472cd47e4b0fb3cb0a1990d852136f968fb33d5). |
 
 These IDs are the current deployment in `web/.env.local`; `REDEPLOY=1 ./scripts/setup.sh` creates new ones. The app's `/trust` page always links the live addresses.
 
@@ -35,7 +35,7 @@ StackUp uses two of the "Build Your Bridge" ecosystem tools, **Reflector** and *
 
 | Tool | What StackUp uses it for |
 |---|---|
-| [Trustless Work](https://trustlesswork.com) | Tuition escrows: single-release escrow contracts deployed, funded, approved and released through Trustless Work's testnet API, with every transaction checked by StackUp before signing. See [Tuition escrow](#tuition-escrow-trustless-work). |
+| [Trustless Work](https://trustlesswork.com) | Safe Pay escrows (tuition, rent, repairs, purchases): single-release escrow contracts deployed, funded, approved and released through Trustless Work's testnet API, with every transaction checked by StackUp before signing. See [Tuition escrow](#tuition-escrow-trustless-work). |
 | [Reflector](https://reflector.network) | Live USD, EUR and CHF rates, plus the XLM fair-price check on Spend. Read-only contract calls to the testnet CEX/DEX feed [`CCYOZJ…RN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) and FX feed [`CCSSOH…NV4W`](https://stellar.expert/explorer/testnet/contract/CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W). See [Exchange rates](#exchange-rates-reflector). |
 | [Gaian](https://gaian.network) | Spend: pay QR Ph and VietQR merchants from USDC or XLM. See [Gaian adapter](#gaian-adapter). |
 | [Stellar Wallets Kit](https://stellarwalletskit.dev) | *Connect wallet*: Freighter, xBull, Albedo, LOBSTR and others sign real testnet transactions. |
@@ -63,7 +63,7 @@ A certificate proves what the contracts recorded. It does not prove identity or 
 - [The web app](#the-web-app)
 - [Gaian adapter](#gaian-adapter)
 - [Exchange rates (Reflector)](#exchange-rates-reflector)
-- [Tuition escrow (Trustless Work)](#tuition-escrow-trustless-work)
+- [Safe Pay escrow (Trustless Work)](#safe-pay-escrow-trustless-work)
 - [Design system — StackUp Green](#design-system--stackup-green)
 - [Screenshots](#screenshots)
 - [3-minute demo script](docs/demo-script.md) (separate doc)
@@ -89,7 +89,7 @@ flowchart LR
     Faucet["/api/demo/faucet<br/>mint test USDC"]
     Gaian["/api/gaian/*<br/>quote · orders · verify · account"]
     Rates["/api/rates<br/>oracle prices · XLM fair-price check"]
-    Tuition["/api/tuition/*<br/>build · check · submit"]
+    SafePay["/api/safe-pay/*<br/>build · check · submit"]
   end
 
   subgraph Stellar["Stellar testnet"]
@@ -98,7 +98,7 @@ flowchart LR
     Vault["stackup-vault<br/>(Soroban)"]
     USDC["Test USDC<br/>(Stellar Asset Contract)"]
     Reflector["Reflector oracles<br/>CEX/DEX + FX feeds"]
-    Escrow["Trustless Work escrows<br/>(one contract per tuition)"]
+    Escrow["Trustless Work escrows<br/>(one contract per payment)"]
   end
 
   GaianAPI["Gaian sandbox API<br/>(live mode)"]
@@ -119,9 +119,9 @@ flowchart LR
   UI --> Rates
   Rates -->|simulate lastprice, read-only| RPC
   RPC --> Reflector
-  UI -->|sign checked XDR| Tuition
-  Tuition --> TWAPI -->|deploy · fund · approve · release| Escrow
-  Tuition -->|get_escrow, read-only| RPC
+  UI -->|sign checked XDR| SafePay
+  SafePay --> TWAPI -->|deploy · fund · approve · release| Escrow
+  SafePay -->|get_escrow, read-only| RPC
 ```
 
 **How a transaction flows:**
@@ -197,7 +197,7 @@ npm run dev            # http://localhost:3000
 - These Stellar CLI identities are created on first run:
   - `admin`, the USDC issuer
   - the four personas: `alice`, `bob`, `carol`, `dave`
-  - `school`, the fictional *Sampaguita Demo College* that receives tuition escrows
+  - `school`, the fictional *Sampaguita Demo College*, the demo payee for Safe Pay escrows
   - `charity`, which receives early-withdrawal penalties
   - `gaian-settlement`, which receives Spend payments in mock mode
 
@@ -219,7 +219,7 @@ cd web && npm run lint && npm run build        # 0 errors
 
 ## Environment variables
 
-`setup.sh` writes `web/.env.local`. You only need to edit it for Gaian live mode and for tuition escrows (`TRUSTLESS_WORK_API_KEY`).
+`setup.sh` writes `web/.env.local`. You only need to edit it for Gaian live mode and for Safe Pay (`TRUSTLESS_WORK_API_KEY`).
 
 | Variable | Exposed to browser | Purpose |
 |---|---|---|
@@ -235,7 +235,7 @@ cd web && npm run lint && npm run build        # 0 errors
 | `GAIAN_API_KEY`, `GAIAN_API_SECRET` | **no** | Live-mode credentials (both required). `setup.sh` keeps them when it rewrites the file. |
 | `GAIAN_BASE_URL` | **no** | Defaults to `https://sandbox.gaian.network`. Payments are refused for any other host. |
 | `GAIAN_CHAIN_ID`, `GAIAN_STELLAR_USDC` | **no** | Optional overrides: Stellar chain id (`148`) and the USDC Gaian settles in (Circle testnet USDC) |
-| `TRUSTLESS_WORK_API_KEY` | **no** | Trustless Work **testnet** API key (request one at [dapp.trustlesswork.com](https://dapp.trustlesswork.com), Settings → API Keys → Testnet). Without it the Tuition page explains it isn't set up. `setup.sh` keeps it when it rewrites the file. |
+| `TRUSTLESS_WORK_API_KEY` | **no** | Trustless Work **testnet** API key (request one at [dapp.trustlesswork.com](https://dapp.trustlesswork.com), Settings → API Keys → Testnet). Without it the Safe Pay page explains it isn't set up. `setup.sh` keeps it when it rewrites the file. |
 
 `.env.local` is gitignored. Never commit it.
 
@@ -343,7 +343,7 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring with 25/50/75/100% milestone markers (with USDC amounts) and a one-time celebration when the goal is reached, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes), *Share with family* panel with QR code and link (`/vaults/[id]#share`) |
 | `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency. If your only vaults are your own, it explains why and links to each vault's share panel |
 | `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC (or XLM in live mode, with a Reflector fair-price check), track the order |
-| `/tuition` | Pay tuition into a Trustless Work escrow (fee shown up front), confirm enrolment as the school, approve and release as the payer; escrow progress and stellar.expert links |
+| `/safe-pay` | Pay into a Trustless Work escrow for tuition, rent / deposit, a home repair, a purchase or anything else (prefilled milestone, editable; fee shown up front), confirm as the payee, approve and release as the payer; escrow progress and stellar.expert links. The old `/tuition` URL redirects here |
 | `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print. Verified history includes circle joins, missed rounds, repayments and completed circles, and guardian-approved emergency withdrawals. Member certificates always show a payment record (on time · late · missed) and any outstanding debt, read from contract storage |
 
 **Personas.** Use the switcher at the top right:
@@ -354,8 +354,8 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | Bob | Zurich 🇨🇭 | Circle member and vault guardian |
 | Carol | Ho Chi Minh City 🇻🇳 | Circle member and vault guardian |
 | Dave | Dubai 🇦🇪 | Circle member and vault guardian |
-| Sampaguita Demo College | Manila 🏫 | Fictional school: receives tuition escrows and confirms enrolment. Not offered as a circle member, guardian or certificate holder |
-| Admin | — | USDC issuer; platform and dispute resolver on tuition escrows |
+| Sampaguita Demo College | Manila 🏫 | Fictional school, the demo payee: receives Safe Pay escrows and confirms the milestone. Not offered as a circle member, guardian or certificate holder |
+| Admin | — | USDC issuer; platform and dispute resolver on Safe Pay escrows |
 
 Choose **Connect wallet** to use your own testnet wallet through Stellar Wallets Kit. **Get 1,000 test USDC** adds the trustline and mints test funds.
 
@@ -445,38 +445,46 @@ How it works:
 
 ---
 
-## Tuition escrow (Trustless Work)
+## Safe Pay escrow (Trustless Work)
 
-[Trustless Work](https://trustlesswork.com) deploys escrow contracts on Soroban through a REST API. StackUp uses its **testnet** API (`https://dev.api.trustlesswork.com`) for one product: paying a school.
+[Trustless Work](https://trustlesswork.com) deploys escrow contracts on Soroban through a REST API. StackUp uses its **testnet** API (`https://dev.api.trustlesswork.com`) for **Safe Pay**: paying for something big, where the money is released only once the payee has delivered. Tuition is the showcase example.
 
-**Escrow:** single-release, one milestone ("Semester 1 enrolment confirmed"), in **Circle's testnet USDC** (`USDC:GBBD47…LFLA5`).
+**Escrow:** single-release, one milestone, in **Circle's testnet USDC** (`USDC:GBBD47…LFLA5`). The payer picks a purpose, which prefills the milestone (editable, up to 80 characters):
+
+| Purpose | Milestone the payee confirms |
+|---|---|
+| 🎓 Tuition | Enrolment confirmed |
+| 🏠 Rent / deposit | Keys handed over |
+| 🔧 Home repair | Work finished |
+| 📦 Purchase | Item delivered |
+| 🤝 Other | Custom text |
 
 | Role | Who |
 |---|---|
 | Approver and release signer | The payer (Alice, or any connected wallet) |
-| Service provider and receiver | `school`, the fictional *Sampaguita Demo College* |
+| Service provider and receiver (the payee) | `school`, the fictional *Sampaguita Demo College* (one demo payee for every purpose) |
 | Platform and dispute resolver | StackUp's `admin`, with a **0% platform fee** |
 
-**Flow on `/tuition`:**
+**Flow on `/safe-pay`:**
 
-1. **Pay tuition** (payer). If the wallet is short of Circle USDC, one transaction adds the trustline if needed and swaps XLM for the rest on Stellar's testnet exchange (at most 5% above the quote). Then the escrow is deployed and funded.
-2. **Confirm enrolment** (school). The milestone is marked *Completed*, with evidence text.
-3. **Approve & release** (payer). The school receives the amount minus Trustless Work's fee.
+1. **Create & fund escrow** (payer). If the wallet is short of Circle USDC, one transaction adds the trustline if needed and swaps XLM for the rest on Stellar's testnet exchange (at most 5% above the quote). Then the escrow is deployed and funded.
+2. **Confirm** (payee). The milestone is marked *Completed*, with evidence text; the payer sees "Waiting for <payee> to confirm" until then.
+3. **Approve & release** (payer). The payee receives the amount minus Trustless Work's fee.
 
-The vault page has a **Pay tuition via escrow** button with a note that it's paid from the wallet, not from vault savings. Home shows alerts when it's the school's turn to confirm or the payer's turn to release.
+The vault page has a **Pay safely with escrow** button that picks the purpose from the vault (Alice's 🎓 Tuition vault → Tuition), with a note that it's paid from the wallet, not from vault savings. Home shows alerts when it's the payee's turn to confirm or the payer's turn to release. The old `/tuition` URL redirects to `/safe-pay?purpose=tuition`.
 
-**Fees.** Trustless Work takes a **0.3% protocol fee on release**, on testnet too. StackUp shows it before you pay ("Trustless Work fee (0.3%, on release)") and after release. For example, 2 USDC in escrow → 1.994 USDC to the school and 0.006 USDC to Trustless Work. StackUp adds no fee of its own.
+**Fees.** Trustless Work takes a **0.3% protocol fee on release**, on testnet too. StackUp shows it before you pay ("Trustless Work fee (0.3%, on release)") and after release. For example, 2 USDC in escrow → 1.994 USDC to the payee and 0.006 USDC to Trustless Work. StackUp adds no fee of its own.
 
 **Safety: StackUp checks every transaction Trustless Work builds.** Trustless Work's API returns unsigned transactions. `lib/trustless-server.ts` checks each one before it's signed, and again after signing:
 
 - it's for Stellar testnet: the source is the expected signer, and its sequence number is that account's next one on testnet;
 - it has exactly one contract call, to the expected contract (the escrow, or Trustless Work's deployer) and function;
 - the signer is the right role, and the milestone index is 0;
-- for deploy and fund: the roles above, Circle's testnet USDC, the amount asked for and a 0% platform fee.
+- for deploy and fund: the roles above, Circle's testnet USDC, the amount asked for, the chosen purpose and milestone text, and a 0% platform fee.
 
-Escrow status is read **from the chain** (`get_escrow` and the escrow's USDC balance), and only StackUp tuition escrows are accepted. The signed transaction is submitted through Trustless Work's `send-transaction`, which indexes the escrow. The API key stays on the server, and logs show only method, path and status.
+Escrow status is read **from the chain** (`get_escrow` and the escrow's USDC balance), and only StackUp Safe Pay escrows are accepted (including ones created before the rename). The signed transaction is submitted through Trustless Work's `send-transaction`, which indexes the escrow. The API key stays on the server, and logs show only method, path and status.
 
-**If Trustless Work is down.** Calls time out after 10 s. The Tuition page shows a banner ("Trustless Work's testnet API isn't reachable right now…") and disables new steps; the rest of the app is unaffected. The steps run in the order create, then fund, so a failed create moves no money. If funding fails, the USDC stays in the wallet, and the escrow card offers **Fund escrow** again.
+**If Trustless Work is down.** Calls time out after 10 s. The Safe Pay page shows a banner ("Trustless Work's testnet API isn't reachable right now…") and disables new steps; the rest of the app is unaffected. The steps run in the order create, then fund, so a failed create moves no money. If funding fails, the USDC stays in the wallet, and the escrow card offers **Fund escrow** again.
 
 **Why Circle's testnet USDC, not StackUp's test USDC.** A release pays Trustless Work's 0.3% fee to Trustless Work's fee wallet. That wallet has no trustline for a custom asset, so an escrow in StackUp's own test USDC can be deployed, funded and approved, but **never released**: the contract fails with error #13, which the API reports as "Escrow already in dispute". Trustless Work also checks that every role's wallet holds a Circle testnet USDC trustline. `setup.sh` adds empty ones.
 
@@ -556,9 +564,9 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 
 ![Spend](docs/screenshots/spend-desktop.png)
 
-**Tuition (Alice, Trustless Work testnet):** paying tuition into an escrow, with the 0.3% Trustless Work fee shown up front, and a completed escrow: funded, enrolment confirmed by the school, approved and paid. Proof of a completed escrow: [`CDDFQT…IZ2Q`](https://stellar.expert/explorer/testnet/contract/CDDFQTNJU3TRKRUPRXC6YMV4JQYB26BEJU36DDVOWY65BHPFZZ6YIZ2Q) and its [release transaction](https://stellar.expert/explorer/testnet/tx/4d2fe1ab7ff10d315a627a710472cd47e4b0fb3cb0a1990d852136f968fb33d5).
+**Safe Pay (Alice, Trustless Work testnet):** paying into an escrow with a purpose (Tuition prefills "Enrolment confirmed"), the 0.3% Trustless Work fee shown up front, and escrow progress: funded, confirmed by the payee, approved and paid. Proof of a completed escrow: [`CDDFQT…IZ2Q`](https://stellar.expert/explorer/testnet/contract/CDDFQTNJU3TRKRUPRXC6YMV4JQYB26BEJU36DDVOWY65BHPFZZ6YIZ2Q) and its [release transaction](https://stellar.expert/explorer/testnet/tx/4d2fe1ab7ff10d315a627a710472cd47e4b0fb3cb0a1990d852136f968fb33d5).
 
-![Tuition escrow](docs/screenshots/tuition-desktop.png)
+![Safe Pay escrow](docs/screenshots/safe-pay-desktop.png)
 
 **Proof of Savings:** the public certificate for a vault, built only from on-chain data.
 
@@ -592,7 +600,7 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 - Collateral covers one missed round per member. Further misses become debt that the member's own pot pays off first, or that they repay. A member who has already received the pot and never repays leaves later recipients short; they share whatever is recovered.
 - **Event history is limited.** The Soroban RPC node keeps only about 7 days of events, so older activity drops out of feeds, charts and certificates. Keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage and are never lost.
 - Memos on vault deposits are stored publicly on-chain.
-- Tuition escrows use **Circle's testnet USDC** from the wallet, not vault savings (StackUp test USDC): Trustless Work's fee wallet can't receive a custom token, so such an escrow could never be released. Trustless Work charges **0.3% on release**. Their testnet API is a third-party dependency: when it's down, the Tuition page says so and pauses new steps. The escrow list comes from Trustless Work's index (no StackUp database); each escrow's status is read from the chain.
+- Safe Pay escrows use **Circle's testnet USDC** from the wallet, not vault savings (StackUp test USDC): Trustless Work's fee wallet can't receive a custom token, so such an escrow could never be released. Trustless Work charges **0.3% on release**. Their testnet API is a third-party dependency: when it's down, the Safe Pay page says so and pauses new steps. The escrow list comes from Trustless Work's index (no StackUp database); each escrow's status is read from the chain.
 - Only USD, EUR and CHF amounts use live rates (Reflector). PHP, VND and AED are fixed demo rates, because Reflector's testnet feeds don't cover them. The Reflector contract IDs are testnet-only, so on any other network every rate is a labelled demo rate.
 
 ---
