@@ -361,17 +361,53 @@ Country flags (🇵🇭 🇨🇭 🇻🇳 🇦🇪) use a self-hosted flag-only 
 
 ## Screenshots
 
-No screenshots are committed yet. Capture these after running `seed-demo.sh`, in both light and dark mode and at 375px and desktop widths, and save them to `docs/screenshots/`:
+Captured on Stellar testnet with the seeded demo data, in light mode at 1440×900 unless noted.
 
-| Screen | Route | Persona |
-|---|---|---|
-| Landing | `/` | — |
-| Home dashboard | `/home` | Alice |
-| Circle ring with countdown | `/circles/<id>` | Alice |
-| Vault with memo wall | `/vaults/<id>` | Alice |
-| Send with memo | `/send/<id>` | Bob |
-| Spend: scan → quote → paid | `/spend` | Alice |
-| Proof of Savings certificate | `/proof/vault/<id>` | — |
+**Landing:** the marketing home with live testnet stats.
+
+![Landing page](docs/screenshots/landing-desktop.png)
+
+**Home (Alice):** total saved, savings chart, "your turn" alerts, and your circles and vaults.
+
+![Home dashboard](docs/screenshots/home-desktop.png)
+
+**Circle (Alice):** the live circle ring with round status, payout recipient and actions.
+
+![Circle ring with countdown](docs/screenshots/circle-desktop.png)
+
+**Vault (Alice):** progress ring, milestone markers, lock status and guardians.
+
+![Vault overview](docs/screenshots/vault-desktop.png)
+
+**Vault memo wall and share panel (Alice):** deposits with family messages, and the QR code and link to share with family.
+
+![Vault memo wall and share panel](docs/screenshots/vault-share-desktop.png)
+
+**Send (Bob):** topping up Alice's vault with a message. It arrives already locked.
+
+![Send with memo](docs/screenshots/send-desktop.png)
+
+**Spend (Alice):** step 1 of paying a QR code, choosing where the money comes from.
+
+![Spend](docs/screenshots/spend-desktop.png)
+
+**Proof of Savings:** the public certificate for a vault, built only from on-chain data.
+
+![Proof of Savings certificate](docs/screenshots/proof-desktop.png)
+
+**Trust & security:** what the contracts guarantee.
+
+![Trust page](docs/screenshots/trust-desktop.png)
+
+**Mobile (375px) and dark mode:**
+
+| Home · mobile | Circle · mobile |
+|---|---|
+| <img src="docs/screenshots/home-mobile.png" alt="Home on mobile" width="300"> | <img src="docs/screenshots/circle-mobile.png" alt="Circle on mobile" width="300"> |
+
+| Home · dark | Vault · dark |
+|---|---|
+| <img src="docs/screenshots/home-dark.png" alt="Home in dark mode" width="420"> | <img src="docs/screenshots/vault-dark.png" alt="Vault in dark mode" width="420"> |
 
 ---
 
