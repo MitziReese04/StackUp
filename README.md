@@ -15,8 +15,8 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 
 | Part | Status | Details |
 |---|---|---|
-| Circle contract | **Real**, deployed on testnet | [`CA5WI2…ZVJZ`](https://stellar.expert/explorer/testnet/contract/CA5WI2O6JLCPTOIGRK4JAL5ZDN5DTO5OBUGKTTEG3OPZJVWNXYTYZVJZ) |
-| Vault contract | **Real**, deployed on testnet | [`CBYYOF…LAFK`](https://stellar.expert/explorer/testnet/contract/CBYYOFY7Q4ZM54EFMLMURGG5KRMXXWABIAQHZVK2ZI7R7LOSNRDALAFK) |
+| Circle contract | **Real**, deployed on testnet | [`CBH4Y3…PJKO`](https://stellar.expert/explorer/testnet/contract/CBH4Y3LRFEY6UPOMKSZPRKPFLNZAALUGHOCUOF6T6TGT7ZSUZEHOPJKO) |
+| Vault contract | **Real**, deployed on testnet | [`CB5KL4…CQDN`](https://stellar.expert/explorer/testnet/contract/CB5KL4C6ZDISEYUX34Q56YXBZRDTIZ7OXDOZK2G6CBFEVQQC4TGFCQDN) |
 | USDC | **Test token** | A Stellar asset issued by the StackUp admin account ([`GC4EAR…7FPS`](https://stellar.expert/explorer/testnet/account/GC4EARUOMPX5FQKJ5OOFW3X744Q4FBP5EMLWFLAKIUEUDUKFZAGA7FPS)), wrapped as a Soroban token ([`CBWQCY…M3RR`](https://stellar.expert/explorer/testnet/contract/CBWQCYU7IUGFPMG6OKBYPZER52J4CRRA7R6XW4AAMEWWVKBHW3GXM3RR)). It is not Circle's USDC and has no real value. |
 | Wallet signing | **Real** | Stellar Wallets Kit (Freighter, xBull, …) signs real testnet transactions. |
 | Persona demo signer | **Demo shortcut** | `/api/demo/sign` signs as Alice, Bob, Carol, Dave or Admin with keys held on the server, so a demo needs no wallet. Testnet only. |
