@@ -9,7 +9,32 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 - **Proof of Savings.** Every vault and member gets a public certificate, built only from on-chain state and events. There is no database.
 - **Spend.** Scan a QR Ph or VietQR code and pay in pesos or đồng straight from your USDC, through the Gaian adapter (mock mode by default).
 
-> ⚠️ This is a testnet demo and uses no real money. The persona signing route refuses to run on any network except testnet.
+> ⚠️ **Testnet prototype. Unaudited. Not for real money.** The persona signing route refuses to run on any network except testnet.
+
+### What's real vs mocked
+
+| Part | Status | Details |
+|---|---|---|
+| Circle contract | **Real**, deployed on testnet | [`CA5WI2…ZVJZ`](https://stellar.expert/explorer/testnet/contract/CA5WI2O6JLCPTOIGRK4JAL5ZDN5DTO5OBUGKTTEG3OPZJVWNXYTYZVJZ) |
+| Vault contract | **Real**, deployed on testnet | [`CBYYOF…LAFK`](https://stellar.expert/explorer/testnet/contract/CBYYOFY7Q4ZM54EFMLMURGG5KRMXXWABIAQHZVK2ZI7R7LOSNRDALAFK) |
+| USDC | **Test token** | A Stellar asset issued by the StackUp admin account ([`GC4EAR…7FPS`](https://stellar.expert/explorer/testnet/account/GC4EARUOMPX5FQKJ5OOFW3X744Q4FBP5EMLWFLAKIUEUDUKFZAGA7FPS)), wrapped as a Soroban token ([`CBWQCY…M3RR`](https://stellar.expert/explorer/testnet/contract/CBWQCYU7IUGFPMG6OKBYPZER52J4CRRA7R6XW4AAMEWWVKBHW3GXM3RR)). It is not Circle's USDC and has no real value. |
+| Wallet signing | **Real** | Stellar Wallets Kit (Freighter, xBull, …) signs real testnet transactions. |
+| Persona demo signer | **Demo shortcut** | `/api/demo/sign` signs as Alice, Bob, Carol, Dave or Admin with keys held on the server, so a demo needs no wallet. Testnet only. |
+| Proof of Savings | **Real on-chain data** | Balances, deposits and member records are read from contract storage; history and charts come from contract events through Soroban RPC. There is no database. |
+| Gaian (Spend) | **Mock by default** | In mock mode the USDC transfer on-chain is real but the peso/đồng bank payout is simulated. Live mode needs Gaian API credentials. |
+
+These IDs are the current deployment in `web/.env.local`; `REDEPLOY=1 ./scripts/setup.sh` creates new ones. The app's `/trust` page always links the live addresses.
+
+### How StackUp is different
+
+Other Stellar savings projects, such as Chancha+, Vaquita, PigFi and RemitLend, each focus on part of the problem. StackUp combines four pieces in one app:
+
+1. **A paluwagan circle** with collateral, debt tracking and repayment, enforced by a contract.
+2. **Remittance straight into a locked goal**: family abroad sends USDC directly into a vault with a memo.
+3. **Guardian-approved emergency access**: two of three guardians can unlock one penalty-free withdrawal.
+4. **A verifiable savings record**: a public certificate anyone can check against the chain.
+
+A certificate proves what the contracts recorded. It does not prove identity or creditworthiness.
 
 ---
 
@@ -25,6 +50,7 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 - [Design system — StackUp Green](#design-system--stackup-green)
 - [Screenshots](#screenshots)
 - [3-minute demo script](docs/demo-script.md) (separate doc)
+- [Known limits](#known-limits)
 - [Security notes](#security-notes)
 - [Windows notes](#windows-notes)
 - [Troubleshooting](#troubleshooting)
@@ -421,6 +447,17 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 | Home · dark | Vault · dark |
 |---|---|
 | <img src="docs/screenshots/home-dark.png" alt="Home in dark mode" width="420"> | <img src="docs/screenshots/vault-dark.png" alt="Vault in dark mode" width="420"> |
+
+---
+
+## Known limits
+
+- Testnet only, with a test USDC token. Nothing here has real value.
+- The contracts are tested (29 unit tests) but have not had an independent security audit.
+- Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated.
+- Collateral covers one missed round per member. Further misses become debt that the member's own pot pays off first, or that they repay. A member who has already received the pot and never repays leaves later recipients short; they share whatever is recovered.
+- **Event history is limited.** The Soroban RPC node keeps only about 7 days of events, so older activity drops out of feeds, charts and certificates. Keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage and are never lost.
+- Memos on vault deposits are stored publicly on-chain.
 
 ---
 
