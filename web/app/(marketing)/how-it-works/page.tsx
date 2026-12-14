@@ -4,6 +4,7 @@ import {
   CalendarCheck,
   Coins,
   Crown,
+  GraduationCap,
   HeartHandshake,
   Lock,
   LockOpen,
@@ -27,6 +28,13 @@ const JUMP = [
   { href: "#vaults", label: "Goal Vaults", icon: Lock },
   { href: "#proof", label: "Proof of Savings", icon: BadgeCheck },
   { href: "#spend", label: "Spend via QR", icon: ScanLine },
+  { href: "#tuition", label: "Tuition escrow", icon: GraduationCap },
+];
+
+const TUITION_STEPS = [
+  ["Pay into escrow", "Choose the amount. StackUp creates a Trustless Work escrow and funds it from your wallet, in Circle's testnet USDC."],
+  ["School confirms", "Sampaguita Demo College (a fictional demo school) marks “Semester 1 enrolment confirmed”."],
+  ["You approve & release", "Only you can release it, and it can only go to the school. Trustless Work keeps a 0.3% fee on release."],
 ];
 
 const CIRCLE_STAGES = [
@@ -313,6 +321,32 @@ export default function HowItWorks() {
             Local-currency amounts across StackUp use live USD, EUR and CHF rates from Reflector&apos;s price oracles on
             Stellar, marked with their age. Reflector has no peso, dong or dirham feed, so those amounts use a fixed rate
             labelled &ldquo;demo rate&rdquo;.
+          </p>
+        </Container>
+      </section>
+
+      {/* ---------------------------------------------------------------- Tuition */}
+      <section id="tuition" className="scroll-mt-28 py-20" aria-labelledby="hw-tuition">
+        <Container>
+          <SectionHeading id="hw-tuition" eyebrow="Tuition escrow" title="Tuition that only reaches the school, when you say so">
+            A Trustless Work escrow on Stellar holds the money until the school confirms enrolment and you release it.
+          </SectionHeading>
+          <ol className="mt-10 grid gap-4 md:grid-cols-3">
+            {TUITION_STEPS.map(([t, d], i) => (
+              <Reveal as="li" key={t} className="rounded-[20px] border border-line bg-surface p-5 shadow-card">
+                <span className="num flex size-9 items-center justify-center rounded-full bg-primary text-small font-bold text-primary-ink">
+                  {i + 1}
+                </span>
+                <h3 className="mt-3 font-semibold text-heading">{t}</h3>
+                <p className="mt-1 text-small text-ink-2">{d}</p>
+              </Reveal>
+            ))}
+          </ol>
+          <p className="mt-6 text-small text-muted">
+            Trustless Work builds each escrow transaction; StackUp checks it (network, account, contract, roles, asset and
+            amount) before you sign. The escrow uses Circle&apos;s testnet USDC from your wallet, not vault savings, because
+            Trustless Work&apos;s fee wallet can&apos;t receive StackUp&apos;s test token. If you&apos;re short, StackUp swaps a
+            little XLM for it. For 50 USDC, the school receives 49.85 and Trustless Work 0.15 (0.3%).
           </p>
         </Container>
       </section>
