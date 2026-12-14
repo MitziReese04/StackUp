@@ -65,7 +65,11 @@ export function contractErrorCode(message: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
+/** An error whose message is already written for people (e.g. from our own API routes): shown as is. */
+export class FriendlyError extends Error {}
+
 export function friendlyError(err: unknown, kind: ContractKind = "other"): string {
+  if (err instanceof FriendlyError) return err.message;
   const raw =
     err instanceof Error
       ? `${err.name}: ${err.message}`

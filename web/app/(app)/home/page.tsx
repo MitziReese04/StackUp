@@ -1,8 +1,9 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { Clock, Coins, Crown, HandCoins, Plus, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
 import { CountUp } from "@/components/amount";
 import { ActivityRow, CircleCard, VaultCard } from "@/components/cards";
@@ -22,6 +23,7 @@ import { useRates } from "@/lib/use-rates";
 import { activityFor } from "@/lib/activity";
 import { savingsSeries, totalsFor } from "@/lib/savings";
 import { useApp, useMe } from "@/lib/store";
+import { purposeOf, safePay } from "@/lib/safe-pay";
 
 function greeting() {
   const h = new Date().getHours();
@@ -32,6 +34,7 @@ const nameOf = (a: string) => knownName(a)?.name ?? shortAddress(a);
 
 export default function HomePage() {
   const me = useMe()!;
+  const [allAlerts, setAllAlerts] = useState(false);
   const now = useNow();
   const currency = useApp((s) => s.currency);
   const { rates } = useRates();
@@ -40,6 +43,13 @@ export default function HomePage() {
   const vaults = useMyVaults(me.address);
   const allVaults = useAllVaults();
   const events = useEvents();
+  // Safe Pay escrows waiting on this persona (Trustless Work). Silent if it's not set up or down.
+  const escrows = useQuery({
+    queryKey: ["safe-pay", me.address],
+    queryFn: () => safePay.overview(me.address),
+    refetchInterval: 30_000,
+    retry: false,
+  });
 
   const totals = useMemo(
     () => totalsFor(me.address, circles.data ?? [], vaults.data ?? []),
@@ -176,8 +186,35 @@ export default function HomePage() {
         });
       }
     }
+    const o = escrows.data;
+    for (const e of o?.escrows ?? []) {
+      const isPayee = me.address === o?.payee.address;
+      const mine = isPayee ? e.status === "funded" : e.payer === me.address && (e.status === "marked" || e.status === "approved");
+      if (!mine) continue;
+      const p = purposeOf(e.purpose);
+      list.push({
+        key: `safe-pay-${e.contractId}`,
+        node: (
+          <AlertCard
+            icon={<ShieldCheck />}
+            badge={`Safe Pay · ${p.label}`}
+            title={isPayee ? `Confirm “${e.milestone.description}” for ${nameOf(e.payer)}` : `Release your payment to ${o?.payee.name}`}
+            text={
+              isPayee
+                ? `${Number(e.amount).toLocaleString("en-US")} USDC is waiting in escrow for you.`
+                : `${o?.payee.name} confirmed: ${e.milestone.description}. ${Number(e.payeeGets).toLocaleString("en-US", { maximumFractionDigits: 7 })} USDC goes to them after the 0.3% Trustless Work fee.`
+            }
+            action={
+              <Button size="sm" asChild>
+                <Link href="/safe-pay">{isPayee ? "Confirm" : "Release"}</Link>
+              </Button>
+            }
+          />
+        ),
+      });
+    }
     return list;
-  }, [circles.data, allVaults.data, me.address, now, busy, run]);
+  }, [circles.data, allVaults.data, escrows.data, me.address, now, busy, run]);
 
   const loading = circles.isLoading || vaults.isLoading;
   const hasStuff = (circles.data?.length ?? 0) + (vaults.data?.length ?? 0) > 0;
@@ -247,7 +284,16 @@ export default function HomePage() {
                 <Skeleton className="h-20" />
               </>
             ) : alerts.length ? (
-              alerts.slice(0, 4).map((a) => <div key={a.key}>{a.node}</div>)
+              <>
+                {(allAlerts ? alerts : alerts.slice(0, 4)).map((a) => (
+                  <div key={a.key}>{a.node}</div>
+                ))}
+                {alerts.length > 4 && (
+                  <Button variant="ghost" size="sm" onClick={() => setAllAlerts((v) => !v)}>
+                    {allAlerts ? "Show fewer" : `Show ${alerts.length - 4} more`}
+                  </Button>
+                )}
+              </>
             ) : (
               <Card className="flex items-center gap-3 p-5">
                 <span className="flex size-10 items-center justify-center rounded-full bg-primary-soft text-primary">

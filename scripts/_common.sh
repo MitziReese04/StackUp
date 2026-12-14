@@ -13,8 +13,10 @@ RPC_URL="${STELLAR_RPC_URL:-https://soroban-testnet.stellar.org}"
 NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
 HORIZON_URL="https://horizon-testnet.stellar.org"
 
-PERSONAS=(alice bob carol dave)
-IDENTITIES=(admin alice bob carol dave charity gaian-settlement)
+PERSONAS=(alice bob carol dave school) # school: Sampaguita Demo College, the fictional tuition-escrow receiver
+IDENTITIES=(admin alice bob carol dave school charity gaian-settlement)
+# Circle's testnet USDC: what Gaian live mode and Trustless Work escrows use
+CIRCLE_USDC="USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
 UNIT=10000000 # 7 decimals
 
 c_green=$'\033[32m'; c_dim=$'\033[2m'; c_red=$'\033[31m'; c_yellow=$'\033[33m'; c_reset=$'\033[0m'
