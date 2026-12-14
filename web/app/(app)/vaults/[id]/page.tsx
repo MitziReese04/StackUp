@@ -177,7 +177,7 @@ export default function VaultDetailPage() {
               </Link>
             </Button>
           )}
-          <GuardianPanel v={v} />
+          <GuardianPanel v={v} unlocked={unlocked} />
         </div>
       </div>
 
@@ -316,7 +316,7 @@ function WithdrawPanel({ v, open, unlocked }: { v: VaultInfo; open: boolean; unl
   );
 }
 
-function GuardianPanel({ v }: { v: VaultInfo }) {
+function GuardianPanel({ v, unlocked }: { v: VaultInfo; unlocked: boolean }) {
   const me = useMe()!;
   const { run, busy } = useTx();
   if (!v.guardians.length) return null;
@@ -330,12 +330,14 @@ function GuardianPanel({ v }: { v: VaultInfo }) {
           <ShieldCheck className="size-5 text-primary" /> Guardians
         </h3>
         <span className="num text-small font-semibold text-ink-2">
-          {n} of {v.threshold} approved
+          {unlocked ? "Not needed — vault is unlocked" : `${n} of ${v.threshold} approved`}
         </span>
       </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={n} aria-valuemin={0} aria-valuemax={v.threshold} aria-label="Guardian approvals">
-        <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, (n / Math.max(1, v.threshold)) * 100)}%` }} />
-      </div>
+      {!unlocked && (
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuenow={n} aria-valuemin={0} aria-valuemax={v.threshold} aria-label="Guardian approvals">
+          <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(100, (n / Math.max(1, v.threshold)) * 100)}%` }} />
+        </div>
+      )}
       <ul className="mt-4 flex flex-wrap gap-3">
         {v.guardians.map((g) => {
           const ok = v.approvals.includes(g);
@@ -343,19 +345,19 @@ function GuardianPanel({ v }: { v: VaultInfo }) {
             <li key={g} className="flex flex-col items-center gap-1 text-center">
               <span className="relative">
                 <Avatar address={g} size={40} />
-                {ok && (
+                {ok && !unlocked && (
                   <span className="absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full bg-jade-500 text-white ring-2 ring-surface">
                     <Check className="size-3 stroke-[3]" />
                   </span>
                 )}
               </span>
               <span className="text-[12px] font-semibold text-ink-2">{nameOf(g)}</span>
-              <span className={cn("text-[11px]", ok ? "text-primary" : "text-muted")}>{ok ? "Approved" : "Waiting"}</span>
+              <span className={cn("text-[11px]", ok && !unlocked ? "text-primary" : "text-muted")}>{unlocked ? "Not needed" : ok ? "Approved" : "Waiting"}</span>
             </li>
           );
         })}
       </ul>
-      {v.emergency_requested && !v.emergency_approved && (
+      {!unlocked && v.emergency_requested && !v.emergency_approved && (
         <p className="mt-4 flex gap-2 rounded-[12px] bg-amber-500/12 p-3 text-small text-ink">
           <ShieldAlert className="size-4 shrink-0 text-amber-700 dark:text-amber-500" />
           <span>
@@ -364,15 +366,15 @@ function GuardianPanel({ v }: { v: VaultInfo }) {
           </span>
         </p>
       )}
-      {v.emergency_approved && (
+      {!unlocked && v.emergency_approved && (
         <p className="mt-4 flex items-center gap-2 rounded-[12px] bg-lime-300 p-3 text-small font-semibold text-jade-900">
           <LockOpen className="size-4" /> Threshold reached — one penalty-free withdrawal is open.
         </p>
       )}
-      {isGuardian && !v.emergency_requested && !v.emergency_approved && (
+      {!unlocked && isGuardian && !v.emergency_requested && !v.emergency_approved && (
         <p className="mt-4 text-small text-muted">No emergency requested. You can approve once {nameOf(v.owner)} asks.</p>
       )}
-      {isGuardian && v.emergency_requested && !v.emergency_approved && (
+      {!unlocked && isGuardian && v.emergency_requested && !v.emergency_approved && (
         <div className="mt-4 flex gap-2">
           {approved ? (
             <Button variant="secondary" className="w-full" loading={busy} onClick={() => run(vaultActions.revoke(v))}>
