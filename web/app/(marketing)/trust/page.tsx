@@ -92,7 +92,8 @@ const TESTS = [
 const LIMITS = [
   "StackUp runs on the Stellar test network with a test USDC token. Nothing here has real value.",
   "The contracts are tested but have not had an independent security audit.",
-  "Gaian runs in mock mode: the on-chain transfer is real, the bank payout is simulated.",
+  "Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated. Live mode uses Gaian's sandbox on Stellar testnet, which settles in Circle's testnet USDC, so vault savings can only be spent in mock mode.",
+  "Before you sign a Gaian payment, StackUp's server checks that the transaction pays exactly that order from your account on testnet. Gaian account links have no login, so wallet ownership isn't proven when a verification link is requested.",
   "The Stellar RPC node keeps only about 7 days of events, so older activity drops out of feeds and certificates; keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage.",
   "A Proof of Savings certificate proves what the contracts recorded. It doesn't prove identity or creditworthiness.",
   "Collateral covers one missed round per member. Misses beyond that become debt: the member's own pot pays it off first, and they can repay any time. But a member who has already received the pot and never repays leaves later recipients with a smaller pot; they share whatever is recovered. Choose circle members with that in mind.",
