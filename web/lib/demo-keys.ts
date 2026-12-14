@@ -2,7 +2,7 @@ import "server-only";
 import { Keypair } from "@stellar/stellar-sdk";
 
 export const TESTNET_PASSPHRASE = "Test SDF Network ; September 2015";
-const PERSONA_IDS = ["alice", "bob", "carol", "dave", "admin"] as const;
+const PERSONA_IDS = ["alice", "bob", "carol", "dave", "school", "admin"] as const;
 export type DemoPersona = (typeof PERSONA_IDS)[number];
 
 export function isTestnet(): boolean {
@@ -20,6 +20,7 @@ export function personaKeypair(id: DemoPersona): Keypair | null {
     bob: process.env.DEMO_SECRET_BOB,
     carol: process.env.DEMO_SECRET_CAROL,
     dave: process.env.DEMO_SECRET_DAVE,
+    school: process.env.DEMO_SECRET_SCHOOL,
     admin: process.env.DEMO_SECRET_ADMIN,
   };
   const s = secrets[id];
