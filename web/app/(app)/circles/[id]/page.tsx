@@ -270,7 +270,7 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
         </p>
       )}
 
-      {c.status === CircleStatus.Finished && isMember && m && (
+      {c.status === CircleStatus.Finished && isMember && m?.joined && (
         m.defaulted ? (
           <p className="flex gap-2 rounded-[14px] bg-coral-500/10 p-3 text-small text-coral-700 dark:text-coral-500">
             <TriangleAlert className="size-4 shrink-0" /> Your collateral covered a missed payment, so there&apos;s nothing to return.
@@ -278,6 +278,10 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
         ) : m.collateral_claimed ? (
           <p className="flex gap-2 rounded-[14px] bg-primary-soft p-3 text-small text-jade-800 dark:text-jade-100">
             <Check className="size-4" /> Collateral returned. Circle complete!
+          </p>
+        ) : m.collateral_left <= BigInt(0) ? (
+          <p className="flex gap-2 rounded-[14px] bg-surface-2 p-3 text-small text-ink-2">
+            <Info className="size-4 shrink-0" /> There&apos;s no collateral left to claim.
           </p>
         ) : (
           <Button size="lg" variant="gold" className="w-full" loading={busy} onClick={() => run(circleActions.claim(c, m.collateral_left))}>
