@@ -24,6 +24,9 @@ export const REFLECTOR_FEEDS = {
   fx: "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W", // foreign exchange (EUR, CHF, …), base USD
 } as const;
 
+/** Trustless Work's single-release escrow deployer on testnet (each tuition escrow is its own contract). */
+export const TRUSTLESS_WORK_DEPLOYER = "CDHBR6AFWLSLZGAQSXGYRBUEMZHV4AYHH7EAXVOU5VKOV3P5LSERR37D";
+
 export const EXPERT_URL = "https://stellar.expert/explorer/testnet";
 
 export const isConfigured = Boolean(CIRCLE_CONTRACT_ID && VAULT_CONTRACT_ID && TOKEN_CONTRACT_ID);

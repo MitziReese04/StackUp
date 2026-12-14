@@ -79,6 +79,7 @@ const FEATURES = [
       "Guardian approval (for example 2 of 3) allows one withdrawal with no penalty",
       "The early-withdrawal penalty goes to a charity you choose",
       "Milestones at 25, 50, 75 and 100% to keep you going",
+      "Pay tuition through a Trustless Work escrow that only releases to the school",
     ],
     href: "/vaults",
     cta: "See Alice's Tuition vault",
@@ -180,6 +181,10 @@ const FAQ: FaqItem[] = [
   {
     q: "How do relatives abroad add money to my goal?",
     a: "Share your vault's link or QR code. They open it, enter an amount and a short message, and press Send & lock. The money arrives already locked toward your goal.",
+  },
+  {
+    q: "How does paying tuition work?",
+    a: "From the Tuition page (or your vault), you pay into a Trustless Work escrow on Stellar. The school confirms enrolment, then you release the money: it can only go to the school, and only when you say so. Trustless Work keeps a 0.3% fee on release. In this demo the school is fictional and the escrow uses Circle's testnet USDC.",
   },
   {
     q: "What is Gaian?",
