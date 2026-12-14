@@ -14,6 +14,45 @@ export type ChainEvent = (
   time: number; // unix secs
 };
 
+export type CircleChainEvent = Extract<ChainEvent, { contract: "circle" }>;
+export type VaultChainEvent = Extract<ChainEvent, { contract: "vault" }>;
+/** One parsed event by name, e.g. `EventOf<"Joined">`. */
+export type EventOf<N extends ChainEvent["name"]> = Extract<ChainEvent, { name: N }>;
+
+/**
+ * Every event both contracts emit. `parseEvent` decodes all of them from the contract spec;
+ * the feeds in lib/activity.ts decide which ones each screen shows.
+ */
+export const CIRCLE_EVENT_NAMES = [
+  "CircleCreated",
+  "Joined",
+  "CircleStarted",
+  "Contributed",
+  "Payout",
+  "Defaulted",
+  "CollateralClaimed",
+  "CircleFinished",
+  "CollateralRefunded",
+  "CircleCancelled",
+] as const satisfies readonly CircleChainEvent["name"][];
+
+export const VAULT_EVENT_NAMES = [
+  "VaultCreated",
+  "Deposited",
+  "Withdrawn",
+  "EarlyWithdrawn",
+  "EmergencyRequested",
+  "EmergencyApproved",
+  "EmergencyRevoked",
+] as const satisfies readonly VaultChainEvent["name"][];
+
+/** Circle names from `CircleCreated` events, for events that only carry a `circle_id`. */
+export function circleNamesFrom(events: ChainEvent[]): Map<number, string> {
+  const out = new Map<number, string>();
+  for (const e of events) if (e.contract === "circle" && e.name === "CircleCreated" && e.data.name) out.set(e.data.circle_id, e.data.name);
+  return out;
+}
+
 // Testnet RPC keeps ~7 days of events and scans a limited ledger window per request,
 // so we query fixed windows from the contracts' deployment ledger (or retention start).
 const RETENTION_LEDGERS = 17_280 * 7 - 1_000;

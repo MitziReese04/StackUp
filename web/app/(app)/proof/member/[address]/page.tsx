@@ -39,17 +39,24 @@ export default function MemberProofPage() {
   const series = useMemo(() => savingsSeries(address, events.data ?? [], vaultIds), [address, events.data, vaultIds]);
   const txs = useMemo<VerifiedTx[]>(() => {
     const out: VerifiedTx[] = [];
+    const circleName = new Map((data.data?.circles ?? []).map((b) => [b.circle.id, b.circle.name]));
+    const joinedCircles = new Set((data.data?.circles ?? []).filter((b) => b.members[address]?.joined).map((b) => b.circle.id));
+    const cname = (id: number) => circleName.get(id) ?? `Circle #${id}`;
     for (const e of [...(events.data ?? [])].reverse()) {
       if (e.contract === "circle" && e.name === "Contributed" && e.data.member === address)
-        out.push({ hash: e.txHash, time: e.time, label: `Circle #${e.data.circle_id} · round ${(e.data.round ?? 0) + 1} paid${e.data.on_time === false ? " (late)" : " on time"}`, amount: `${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
+        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · round ${(e.data.round ?? 0) + 1} paid${e.data.on_time === false ? " (late)" : " on time"}`, amount: `${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
       else if (e.contract === "circle" && e.name === "Payout" && e.data.recipient === address)
-        out.push({ hash: e.txHash, time: e.time, label: `Circle #${e.data.circle_id} · payout received`, amount: `+${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
+        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · payout received`, amount: `+${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
+      else if (e.contract === "circle" && e.name === "Joined" && e.data.member === address)
+        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · joined, collateral locked`, amount: `${formatUnits(e.data.collateral ?? BigInt(0))} USDC` });
+      else if (e.contract === "circle" && e.name === "CircleFinished" && joinedCircles.has(e.data.circle_id))
+        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · completed, all rounds paid out` });
       else if (e.contract === "vault" && e.name === "Deposited" && vaultIds.has(e.data.vault_id))
         out.push({ hash: e.txHash, time: e.time, label: `Vault #${e.data.vault_id} · deposit${e.data.from !== address ? ` from ${knownName(e.data.from)?.name ?? shortAddress(e.data.from)}` : ""}`, amount: `${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
       if (out.length >= 8) break;
     }
     return out;
-  }, [events.data, address, vaultIds]);
+  }, [events.data, address, vaultIds, data.data]);
 
   if (!valid) return <EmptyState title="That's not a Stellar address" text="Proof links look like /proof/member/G…" />;
   if (data.isLoading)

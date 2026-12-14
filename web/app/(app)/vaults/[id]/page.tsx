@@ -22,6 +22,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AddressChip, useCopy } from "@/components/address";
 import { Amount, CountUp } from "@/components/amount";
 import { Avatar } from "@/components/avatar";
+import { ActivityFeed } from "@/components/cards";
 import { EmptyState } from "@/components/empty-state";
 import { ProgressRing } from "@/components/progress-ring";
 import { useTx } from "@/components/tx-sheet";
@@ -31,6 +32,7 @@ import { Chip } from "@/components/ui/chip";
 import { Field, Input, Skeleton } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { vaultActions } from "@/lib/actions";
+import { vaultActivity } from "@/lib/activity";
 import { useNow } from "@/lib/circle-utils";
 import { EXPERT_URL, VAULT_CONTRACT_ID, knownName } from "@/lib/config";
 import { smallConfetti } from "@/lib/confetti";
@@ -163,6 +165,7 @@ export default function VaultDetailPage() {
         <Deposits v={v} now={now} />
         <InviteCard v={v} />
       </div>
+      <VaultHistory v={v} now={now} />
     </div>
   );
 }
@@ -425,6 +428,31 @@ function Deposits({ v, now }: { v: VaultInfo; now: number }) {
               );
             })}
           </ol>
+        )}
+      </Card>
+    </section>
+  );
+}
+
+/** Everything except deposits, which the memo wall above already shows. */
+function VaultHistory({ v, now }: { v: VaultInfo; now: number }) {
+  const me = useMe()!;
+  const events = useEvents();
+  const items = useMemo(() => {
+    const evs = (events.data ?? []).filter((e) => !(e.contract === "vault" && e.name === "Deposited"));
+    return vaultActivity(v.id, evs, { nameOf, now, vaultsById: new Map([[v.id, v]]) }, me.address);
+  }, [events.data, v, now, me.address]);
+  return (
+    <section>
+      <SectionTitle>Vault history</SectionTitle>
+      <Card className="py-2">
+        {events.isLoading ? (
+          <div className="space-y-3 py-3">
+            <Skeleton className="h-10" />
+            <Skeleton className="h-10" />
+          </div>
+        ) : (
+          <ActivityFeed items={items} now={now} limit={8} empty="No withdrawals or guardian requests yet." />
         )}
       </Card>
     </section>
