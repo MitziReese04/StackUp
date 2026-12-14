@@ -48,7 +48,7 @@ const CIRCLE_STAGES = [
   {
     icon: CalendarCheck,
     title: "Finish",
-    text: "After the last round, everyone who never missed a round claims their collateral back.",
+    text: "After the last round, everyone without debt claims their collateral back. Members whose pots were short also get their share of whatever debt was repaid.",
   },
 ];
 
@@ -94,8 +94,9 @@ const CIRCLE_FNS = [
   ["create_circle", "Set up a circle: token, name, contribution, round length, members in order."],
   ["join", "Lock collateral. Starts the circle when everyone has joined."],
   ["contribute", "Pay this round's contribution, once per round."],
-  ["payout", "Anyone can call it once everyone paid or the deadline passed."],
-  ["claim_collateral", "Refund collateral after the circle finishes, if you never defaulted."],
+  ["payout", "Anyone can call it once everyone paid or the deadline passed. The recipient's pot pays their debt, then refills their collateral, then pays them."],
+  ["repay", "Pay off debt and top collateral back up before your turn, or after the circle ends."],
+  ["claim_collateral", "After the circle finishes, if you have no debt: your collateral plus any shortfall share."],
   ["cancel_circle", "Creator only, before the circle starts. Refunds everyone who joined."],
 ];
 
@@ -216,16 +217,20 @@ export default function HowItWorks() {
                   Carol&apos;s share from her collateral.
                 </li>
                 <li>
-                  <b className="text-ink">3.</b> That round&apos;s recipient still gets the full 200 USDC.
+                  <b className="text-ink">3.</b> That round&apos;s recipient still gets the full 200 USDC, and the miss
+                  goes on Carol&apos;s public record.
                 </li>
                 <li>
-                  <b className="text-ink">4.</b> Carol is marked as defaulted on her public record and doesn&apos;t get
-                  collateral back at the end.
+                  <b className="text-ink">4.</b> When Carol&apos;s turn comes, her pot first tops her collateral back up:
+                  she receives 150, and the 50 comes back to her at the end. She can also top it up herself with
+                  <b className="text-ink"> Repay</b>.
                 </li>
               </ol>
               <p className="mt-4 text-small text-ink-2">
-                Collateral equals one contribution, so it fully covers one missed round per member. If the same
-                member keeps missing rounds, there&apos;s no collateral left and later pots are smaller.
+                Collateral covers one missed round. If Carol misses again with no collateral left, that round&apos;s pot
+                is short and she owes the difference. Her own pot pays that debt first, or she repays it. Until she
+                does, she can&apos;t claim anything back, and the members whose pots were short share whatever is
+                repaid.
               </p>
             </Reveal>
           </div>
