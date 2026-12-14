@@ -154,7 +154,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "What happens if someone in my circle stops paying?",
-    a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot. The member is marked as defaulted on their public record and doesn't get collateral back. Collateral covers one missed round in full, so choose people you'd at least trust that far.",
+    a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot. The member is marked as defaulted on their public record and doesn't get collateral back. Collateral covers one missed round in full. If the same member keeps missing rounds, later pots are smaller, so choose people you'd at least trust that far.",
   },
   {
     q: "What if someone never joins my circle?",

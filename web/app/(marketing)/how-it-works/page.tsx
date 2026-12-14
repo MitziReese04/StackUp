@@ -104,6 +104,7 @@ const VAULT_FNS = [
   ["deposit", "Anyone adds money with a memo of up to 64 characters."],
   ["withdraw", "Owner, after unlock, or once before unlock when an emergency is approved."],
   ["early_withdraw", "Owner, before unlock. Sends the penalty to its recipient."],
+  ["request_emergency", "Owner asks the guardians for a penalty-free release, with an optional reason."],
   ["approve_emergency / revoke_emergency", "Guardians vote on an owner's request. One approval covers one penalty-free withdrawal."],
 ];
 
@@ -223,7 +224,8 @@ export default function HowItWorks() {
                 </li>
               </ol>
               <p className="mt-4 text-small text-ink-2">
-                Collateral equals one contribution, so it fully covers one missed round per member.
+                Collateral equals one contribution, so it fully covers one missed round per member. If the same
+                member keeps missing rounds, there&apos;s no collateral left and later pots are smaller.
               </p>
             </Reveal>
           </div>

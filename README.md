@@ -4,8 +4,8 @@
 
 StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
 
-- **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically.
-- **Goal vaults.** You lock savings until a date. Family anywhere can top the vault up with a memo. Leaving early costs a penalty, which goes to a charity address. Guardians can approve a penalty-free emergency release.
+- **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically. If someone never joins, the creator can cancel and everyone who joined is refunded.
+- **Goal vaults.** You lock savings until a date. Family anywhere can top the vault up with a memo. Leaving early costs a penalty, which goes to a charity address. Guardians can approve a penalty-free emergency release, which covers one withdrawal.
 - **Proof of Savings.** Every vault and member gets a public certificate, built only from on-chain state and events. There is no database.
 - **Spend.** Scan a QR Ph or VietQR code and pay in pesos or đồng straight from your USDC, through the Gaian adapter (mock mode by default).
 
@@ -156,7 +156,7 @@ npm run dev            # http://localhost:3000
 **Checks:**
 
 ```bash
-cd contracts && cargo test                     # 11 passed
+cd contracts && cargo test                     # 19 passed (11 circle + 8 vault)
 cd web && npm run lint && npm run build        # 0 errors
 ```
 
@@ -232,24 +232,29 @@ The shared rules for both contracts:
 
 ### Tests
 
+19 unit tests: 11 for the circle contract (`contracts/circle/src/test.rs`) and 8 for the vault contract (`contracts/vault/src/test.rs`).
+
 | # | Test | Contract |
 |---|---|---|
-| 1 | Full circle, no defaults: every member receives the pot once and all collateral is returned | circle |
-| 2 | A missed payment is covered from collateral; the member is marked defaulted | circle |
-| 3 | A contribution after the deadline counts as late | circle |
-| 4 | Payout before the deadline requires everyone to have paid | circle |
-| 5 | Deposits from several people, then a withdrawal after unlock | vault |
-| 6 | Early withdrawal pays the penalty to the charity address | vault |
-| 7 | Guardian 2-of-3 approval unlocks one penalty-free withdrawal, then the vault locks again; revoke works | vault |
-| 8 | Guardians can't approve an emergency the owner never requested | vault |
-| 9 | An approved emergency covers exactly one early withdrawal; a new request needs fresh approvals | vault |
-| 10 | After unlock, withdrawals don't consume an approved emergency | vault |
-| 11 | Cancelling a forming circle refunds everyone who joined and closes it | circle |
-| 12 | Cancelling with nobody joined works and refunds nothing | circle |
-| 13 | Only the creator can cancel, and only with their signature | circle |
-| 14 | A circle can't be cancelled once it is active | circle |
-| 15 | A circle can't be created by someone who isn't one of its members | circle |
-| + | Invalid inputs and typed errors; actions fail without the right signer | both |
+| 1 | `full_circle_no_defaults`: every member receives the pot once and all collateral is returned | circle |
+| 2 | `missed_payment_is_covered_by_collateral`: the member is marked defaulted, everyone else is paid in full | circle |
+| 3 | `late_contribution_counts_as_late`: a contribution after the deadline counts as late | circle |
+| 4 | `payout_before_deadline_requires_everyone` | circle |
+| 5 | `invalid_inputs_and_errors`: invalid inputs return typed errors | circle |
+| 6 | `actions_require_member_auth`: actions fail without the member's signature | circle |
+| 7 | `cancel_refunds_everyone_who_joined`: cancelling a forming circle refunds everyone who joined and closes it | circle |
+| 8 | `cancel_with_nobody_joined`: works and refunds nothing | circle |
+| 9 | `only_creator_can_cancel`: only the creator, and only with their signature | circle |
+| 10 | `cannot_cancel_once_active` | circle |
+| 11 | `creator_must_be_a_member` | circle |
+| 12 | `deposits_and_withdraw_after_unlock`: deposits from several people, then a withdrawal after unlock | vault |
+| 13 | `early_withdraw_pays_penalty`: the penalty goes to the charity address | vault |
+| 14 | `guardian_emergency_two_of_three`: 2-of-3 approval unlocks one penalty-free withdrawal, then the vault locks again; revoke works | vault |
+| 15 | `invalid_inputs`: invalid inputs return typed errors | vault |
+| 16 | `actions_require_auth`: actions fail without the right signer | vault |
+| 17 | `approve_requires_emergency_request`: guardians can't approve an emergency the owner never requested | vault |
+| 18 | `emergency_covers_one_early_withdraw`: one approval covers exactly one early withdrawal; a new request needs fresh approvals | vault |
+| 19 | `withdraw_after_unlock_keeps_emergency_state`: after unlock, withdrawals don't consume an approved emergency | vault |
 
 ---
 
@@ -394,7 +399,7 @@ The seeded "Barkada Circle" has all four members joined, and **only Dave has alr
 | 1:10 | anyone | After the countdown, **Pay out** | Alice receives the pot (confetti). Carol's seat shows *Defaulted, covered by collateral*. "Nobody had to chase Carol; her collateral covered it." |
 | 1:35 | Bob | **Send** → Alice's Tuition, 50 USDC, memo "Para sa libro 📚" | The memo appears on Alice's memo wall. |
 | 1:55 | Alice | **Vault** → **Withdraw early** | The penalty preview shows 10% going to charity. Cancel, or show it. |
-| 2:10 | Alice → Bob/Carol | **Request emergency**, then two guardians **Approve** | "Two of three guardians approve, and Alice can withdraw penalty-free." Optional. |
+| 2:10 | Alice → Bob/Carol | **Request emergency**, then two guardians **Approve** | "Two of three guardians approve, and Alice can make one penalty-free withdrawal." Optional. |
 | 2:25 | Alice | **Spend** → sample QR Ph (sari-sari store) → ₱500 | Quote, then Pay, then the order goes from processing to completed. "She paid a Manila merchant in pesos straight from USDC." |
 | 2:45 | — | **Proof** → Alice's Tuition certificate → **Show QR** | "A visa officer or landlord can verify her savings straight from the chain. No bank letter needed." |
 | 3:00 | — | — | "StackUp: save together, across borders, no trust required." |
