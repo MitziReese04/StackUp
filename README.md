@@ -21,7 +21,7 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 | Wallet signing | **Real** | Stellar Wallets Kit (Freighter, xBull, …) signs real testnet transactions. |
 | Persona demo signer | **Demo shortcut** | `/api/demo/sign` signs as Alice, Bob, Carol, Dave or Admin with keys held on the server, so a demo needs no wallet. Testnet only. |
 | Proof of Savings | **Real on-chain data** | Balances, deposits and member records are read from contract storage; history and charts come from contract events through Soroban RPC. There is no database. |
-| Gaian (Spend) | **Mock by default** | In mock mode the USDC transfer on-chain is real but the peso/đồng bank payout is simulated. Live mode needs Gaian API credentials. |
+| Gaian (Spend) | **Mock by default** | In mock mode the on-chain transfer of StackUp test USDC is real but the bank payout is simulated. Live mode uses **Gaian's sandbox** on Stellar testnet: real API calls and real testnet payments, paid in XLM or Circle's testnet USDC. |
 
 These IDs are the current deployment in `web/.env.local`; `REDEPLOY=1 ./scripts/setup.sh` creates new ones. The app's `/trust` page always links the live addresses.
 
@@ -70,7 +70,7 @@ flowchart LR
   subgraph Server["Next.js route handlers (server only)"]
     Sign["/api/demo/sign<br/>persona keys from .env.local<br/>testnet-only guard"]
     Faucet["/api/demo/faucet<br/>mint test USDC"]
-    Gaian["/api/gaian/*<br/>quote · orders · confirm"]
+    Gaian["/api/gaian/*<br/>quote · orders · verify · account"]
   end
 
   subgraph Stellar["Stellar testnet"]
@@ -80,7 +80,7 @@ flowchart LR
     USDC["Test USDC<br/>(Stellar Asset Contract)"]
   end
 
-  GaianAPI["Gaian API<br/>(live mode)"]
+  GaianAPI["Gaian sandbox API<br/>(live mode)"]
   Mock["Mock adapter<br/>(GAIAN_MODE=mock)"]
 
   UI --> Bind -->|build + simulate tx| RPC
@@ -203,8 +203,9 @@ cd web && npm run lint && npm run build        # 0 errors
 | `NEXT_PUBLIC_PERSONA_{ADMIN,ALICE,BOB,CAROL,DAVE}` | yes | Public addresses only |
 | `DEMO_SECRET_{ADMIN,ALICE,BOB,CAROL,DAVE}` | **no** | Persona secret keys, read only by `/api/demo/*` |
 | `GAIAN_MODE` | **no** | `mock` (default) or `live` |
-| `GAIAN_API_KEY`, `GAIAN_API_SECRET`, `GAIAN_BASE_URL` | **no** | Live-mode credentials |
-| `GAIAN_PATH_QUOTE`, `GAIAN_PATH_ORDERS` | **no** | Live-mode endpoint paths (defaults `/v2/quotes`, `/v2/orders`) |
+| `GAIAN_API_KEY`, `GAIAN_API_SECRET` | **no** | Live-mode credentials (both required). `setup.sh` keeps them when it rewrites the file. |
+| `GAIAN_BASE_URL` | **no** | Defaults to `https://sandbox.gaian.network`. Payments are refused for any other host. |
+| `GAIAN_CHAIN_ID`, `GAIAN_STELLAR_USDC` | **no** | Optional overrides: Stellar chain id (`148`) and the USDC Gaian settles in (Circle testnet USDC) |
 
 `.env.local` is gitignored. Never commit it.
 
@@ -338,32 +339,47 @@ Choose **Connect wallet** to use your own testnet wallet through Stellar Wallets
 
 ## Gaian adapter
 
-The browser calls only `/api/gaian/*`. The key never leaves the server (`lib/gaian-server.ts` is `server-only`).
+The browser calls only `/api/gaian/*`. The API key and secret never leave the server (`lib/gaian-server.ts` is `server-only`), and they are never logged.
 
 | Function | Route | Notes |
 |---|---|---|
-| `getQuote({ qr, fiatAmount })` | `POST /api/gaian/quote` | Parses the EMVCo QR (QR Ph / VietQR) and returns the USDC amount, fee and rate. The quote is valid for 30 s. |
-| `placeOrder({ quoteId, payer })` | `POST /api/gaian/orders` | Returns the order, the settlement address and the exact USDC amount. |
-| *(user pays on-chain)* | `POST /api/gaian/orders/[id]/confirm` | The server checks the transaction hash on the Soroban RPC before accepting it. |
-| `getOrder(id)` | `GET /api/gaian/orders/[id]` | `pending → processing → completed` |
+| `getQuote({ qrString, fiatAmount, walletAddress })` | `POST /api/gaian/quote` | Live: Gaian decodes the QR and returns the USDC amount (fees included), rate and beneficiary. Quotes last 120 s (mock: 30 s) and can be used once. |
+| `placeOrder({ quoteId, walletAddress, sourceAsset })` | `POST /api/gaian/orders` | Returns an **unsigned Stellar transaction**: a payment to the deposit address, with the order's memo. The server checks it first (see below). |
+| *(user signs and submits)* | — | The transaction sheet signs that XDR unchanged (`sendXdr`) and submits it to Horizon. |
+| `verify(id, hash)` | `POST /api/gaian/orders/[id]/verify` | Live: Gaian's verify, retried while it reports *pending*. Mock: the hash is checked on Soroban RPC. |
+| `getOrder(id)` | `GET /api/gaian/orders/[id]` | `pending → processing → completed` (or `failed`) |
+| `account(address)` | `GET /api/gaian/account` | Live: whether the address is linked to a Gaian user, market access for PH and VN, and balances. |
+| `kycUrl(address)` | `POST /api/gaian/account/kyc-url` | Live, connected wallets: a hosted Gaian identity-verification link. |
+
+**Before anyone signs**, the server decodes the transaction and refuses the order unless all of these hold:
+
+- the source is the user's account;
+- there is one operation: a `payment`, or for XLM a `pathPaymentStrictReceive`;
+- it pays the order's deposit address the exact asset and amount;
+- the memo matches;
+- it expires with the order;
+- its sequence number follows the account's **testnet** sequence, so it can't be a mainnet transaction.
+
+Live payments are also refused unless `GAIAN_BASE_URL` is Gaian's sandbox.
 
 **`GAIAN_MODE=mock` (default).** A realistic simulation with no external calls:
 
 - Three sample merchant QRs: two QR Ph and one VietQR.
-- Demo rates of ₱58.40 and ₫25,350 per USD.
-- Fees of ₱15 / ₫5,000.
-- Settlement to the `gaian-settlement` testnet account.
+- Demo rates of ₱58.40 and ₫25,350 per USD, and fees of ₱15 / ₫5,000.
+- The order is a classic payment of StackUp's test USDC to the `gaian-settlement` testnet account, built in the same shape as Gaian's.
+- You can pay from the wallet or from an unlocked vault.
 - Orders complete about 4 s after the on-chain payment is confirmed.
 
-The UI labels this mode clearly.
+**`GAIAN_MODE=live` (Gaian sandbox, Stellar testnet).** Uses Gaian's v2 API at `https://sandbox.gaian.network`.
 
-**`GAIAN_MODE=live`.** Sends real HTTP calls through the server routes, with these headers:
-
-- `x-api-key`: the API key.
-- `x-timestamp`: the request time.
-- `x-signature`: an HMAC-SHA256 over `timestamp + method + path + body`, keyed with `GAIAN_API_SECRET`. It is sent only when that secret is set.
-
-⚠️ Gaian's public API reference was not available while this was built. The endpoint paths and request/response shapes are best-effort assumptions. Check them against your Gaian credentials and docs, then adjust `GAIAN_PATH_QUOTE`, `GAIAN_PATH_ORDERS` or the mapping functions in `lib/gaian-server.ts`.
+- **Signing.** Each request is signed with HMAC-SHA256 over `apiKey + METHOD + path + query + body + timestamp`, using sorted compact JSON and a timestamp in seconds. The signature is sent as base64url with padding in `X-Gaian-Signature`, alongside `X-Gaian-Key` and `X-Gaian-Timestamp`.
+- **Chain and asset.** Stellar is `chainId` 148. The sandbox settles in **Circle's testnet USDC** (`USDC:GBBD47…LFLA5`), not StackUp's test USDC, so vault savings can't be spent in live mode. You can pay with:
+  - **XLM**: Gaian's transaction becomes a path payment through Stellar's testnet exchange that delivers exactly the USDC amount. Personas already hold XLM from Friendbot.
+  - **Circle testnet USDC**: needs a trustline to `USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` and funds from Circle's testnet faucet (faucet.circle.com, *Stellar Testnet*).
+- **Users.** Gaian links a user to each Stellar address and looks users up by wallet (`GET /api/v2/users/wallet/{address}`), so StackUp stores no mapping.
+  - **Personas:** register them once with `node scripts/gaian-onboard.mjs`. The script uses fictitious passport KYC data and refuses any base URL other than the sandbox. Market access becomes *APPROVED* within about a minute.
+  - **Connected wallets:** the Spend page offers Gaian's hosted verification link.
+- **Samples.** The only sample QR is the test VietQR code that Gaian documents for its sandbox. Our fictitious QR Ph samples only work in mock mode.
 
 ---
 
@@ -462,7 +478,7 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 
 - Testnet only, with a test USDC token. Nothing here has real value.
 - The contracts are tested (29 unit tests) but have not had an independent security audit.
-- Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated.
+- Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated. Live mode talks to Gaian's **sandbox**, which settles in Circle's testnet USDC, so vault savings (StackUp test USDC) can only be spent in mock mode. The Gaian account routes have no login: anyone can request a verification link for any address (throttled), and wallet ownership isn't proven.
 - Collateral covers one missed round per member. Further misses become debt that the member's own pot pays off first, or that they repay. A member who has already received the pot and never repays leaves later recipients short; they share whatever is recovered.
 - **Event history is limited.** The Soroban RPC node keeps only about 7 days of events, so older activity drops out of feeds, charts and certificates. Keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage and are never lost.
 - Memos on vault deposits are stored publicly on-chain.
