@@ -33,12 +33,12 @@ const CIRCLE_STAGES = [
   {
     icon: Users,
     title: "Create",
-    text: "Name the circle, set the contribution and round length, and put 2 to 12 members in payout order.",
+    text: "Name the circle, set the contribution and round length, and put 2 to 12 members in payout order, including yourself.",
   },
   {
     icon: UserPlus,
     title: "Join",
-    text: "Each member joins by locking one contribution as collateral. The circle starts when the last person joins.",
+    text: "Each member joins by locking one contribution as collateral. The circle starts when the last person joins. If someone never joins, the creator can cancel and everyone who joined gets their collateral back.",
   },
   {
     icon: Coins,
@@ -72,7 +72,7 @@ const WAYS_OUT = [
     tone: "bg-primary-soft text-primary dark:text-jade-200",
     title: "Guardian emergency",
     cost: "Free",
-    text: "Ask your guardians. When enough approve (for example 2 of 3), you can withdraw early with no penalty. A guardian can take back their approval until the threshold is reached.",
+    text: "Ask your guardians. When enough approve (for example 2 of 3), you can make one early withdrawal with no penalty. After that the vault locks again, so take what you need in one go. A guardian can take back their approval until the threshold is reached.",
   },
   {
     icon: TriangleAlert,
@@ -96,14 +96,16 @@ const CIRCLE_FNS = [
   ["contribute", "Pay this round's contribution, once per round."],
   ["payout", "Anyone can call it once everyone paid or the deadline passed."],
   ["claim_collateral", "Refund collateral after the circle finishes, if you never defaulted."],
+  ["cancel_circle", "Creator only, before the circle starts. Refunds everyone who joined."],
 ];
 
 const VAULT_FNS = [
   ["create_vault", "Goal, target, unlock time, guardians, threshold, penalty and its recipient."],
   ["deposit", "Anyone adds money with a memo of up to 64 characters."],
-  ["withdraw", "Owner, after unlock or once an emergency is approved."],
+  ["withdraw", "Owner, after unlock, or once before unlock when an emergency is approved."],
   ["early_withdraw", "Owner, before unlock. Sends the penalty to its recipient."],
-  ["approve_emergency / revoke_emergency", "Guardians vote on an early, penalty-free unlock."],
+  ["request_emergency", "Owner asks the guardians for a penalty-free release, with an optional reason."],
+  ["approve_emergency / revoke_emergency", "Guardians vote on an owner's request. One approval covers one penalty-free withdrawal."],
 ];
 
 function Stage({ n, icon: Icon, title, text }: { n: number; icon: typeof Users; title: string; text: string }) {
@@ -222,7 +224,8 @@ export default function HowItWorks() {
                 </li>
               </ol>
               <p className="mt-4 text-small text-ink-2">
-                Collateral equals one contribution, so it fully covers one missed round per member.
+                Collateral equals one contribution, so it fully covers one missed round per member. If the same
+                member keeps missing rounds, there&apos;s no collateral left and later pots are smaller.
               </p>
             </Reveal>
           </div>

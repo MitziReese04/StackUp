@@ -31,6 +31,7 @@ export function seatsFor(b: CircleBundle): Seat[] {
     const m = members[addr];
     let state: Seat["state"];
     if (circle.status === CircleStatus.Forming) state = m?.joined ? "paid" : "waiting";
+    else if (circle.status === CircleStatus.Cancelled) state = "waiting";
     else if (circle.status === CircleStatus.Finished) state = m?.defaulted ? "defaulted" : "paid";
     else if (m?.paid_this_round) state = "paid";
     else if (m?.defaulted) state = "defaulted";
@@ -67,9 +68,15 @@ export function canPayout(b: CircleBundle, now: number): PayoutCheck {
   };
 }
 
-export function statusMeta(status: CircleStatus): { label: string; tone: "sky" | "jade" | "neutral" } {
+/** Forming or Active: the circle still needs something from its members. */
+export function isOpen(status: CircleStatus): boolean {
+  return status === CircleStatus.Forming || status === CircleStatus.Active;
+}
+
+export function statusMeta(status: CircleStatus): { label: string; tone: "sky" | "jade" | "neutral" | "coral" } {
   if (status === CircleStatus.Forming) return { label: "Forming", tone: "sky" };
   if (status === CircleStatus.Active) return { label: "Active", tone: "jade" };
+  if (status === CircleStatus.Cancelled) return { label: "Cancelled", tone: "coral" };
   return { label: "Finished", tone: "neutral" };
 }
 

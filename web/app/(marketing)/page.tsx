@@ -76,7 +76,7 @@ const FEATURES = [
     title: "Lock savings toward a goal, and let family help",
     text: "Set a target and an unlock date. Anyone can add money with a short message. Need it early? Pay a penalty you chose yourself, or ask your guardians to approve an emergency.",
     points: [
-      "Guardian approval (for example 2 of 3) unlocks with no penalty",
+      "Guardian approval (for example 2 of 3) allows one withdrawal with no penalty",
       "The early-withdrawal penalty goes to a charity you choose",
       "Milestones at 25, 50, 75 and 100% to keep you going",
     ],
@@ -154,7 +154,11 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "What happens if someone in my circle stops paying?",
-    a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot. The member is marked as defaulted on their public record and doesn't get collateral back. Collateral covers one missed round in full, so choose people you'd at least trust that far.",
+    a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot. The member is marked as defaulted on their public record and doesn't get collateral back. Collateral covers one missed round in full. If the same member keeps missing rounds, later pots are smaller, so choose people you'd at least trust that far.",
+  },
+  {
+    q: "What if someone never joins my circle?",
+    a: "A circle only starts once every member has joined. If someone never does, whoever created the circle can cancel it before it starts. Everyone who already joined gets their collateral back right away, and nobody loses anything.",
   },
   {
     q: "Can the StackUp team take or freeze my savings?",
@@ -171,7 +175,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Can I take money out of a vault early?",
-    a: "Yes, two ways. You can withdraw early and pay the penalty you set when you created the vault (up to 50%, sent to the recipient you chose, such as a charity). Or your guardians can approve an emergency: once enough of them agree, you withdraw with no penalty.",
+    a: "Yes, two ways. You can withdraw early and pay the penalty you set when you created the vault (up to 50%, sent to the recipient you chose, such as a charity). Or you can ask your guardians to approve an emergency: once enough of them agree, you can make one withdrawal with no penalty. Each approval covers one withdrawal, so you ask again if you need more.",
   },
   {
     q: "How do relatives abroad add money to my goal?",

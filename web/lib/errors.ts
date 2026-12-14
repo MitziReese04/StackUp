@@ -18,6 +18,8 @@ export const CIRCLE_ERRORS: Record<number, string> = {
   15: "Collateral was used to cover a missed payment, so there's nothing to return.",
   16: "You've already claimed your collateral.",
   17: "There's no collateral left to claim.",
+  18: "Only the person who created this circle can cancel it.",
+  19: "You need to be one of the circle's members to create it.",
 };
 
 export const VAULT_ERRORS: Record<number, string> = {
@@ -37,6 +39,7 @@ export const VAULT_ERRORS: Record<number, string> = {
   14: "Guardians already approved — the vault is open for a penalty-free withdrawal.",
   15: "This vault has no guardians to ask.",
   16: "Keep the reason to 120 characters or fewer.",
+  17: "The owner hasn't asked for an emergency unlock, so there's nothing to approve yet.",
 };
 
 export type ContractKind = "circle" | "vault" | "token" | "other";

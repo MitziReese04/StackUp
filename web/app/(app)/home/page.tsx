@@ -17,7 +17,8 @@ import { knownName } from "@/lib/config";
 import { formatCountdown, shortAddress } from "@/lib/format";
 import { CircleStatus, useAllVaults, useEvents, useMyCircles, useMyVaults } from "@/lib/queries";
 import { formatLocal } from "@/lib/rates";
-import { activityFor, savingsSeries, totalsFor } from "@/lib/savings";
+import { activityFor } from "@/lib/activity";
+import { savingsSeries, totalsFor } from "@/lib/savings";
 import { useApp, useMe } from "@/lib/store";
 
 function greeting() {
@@ -48,8 +49,8 @@ export default function HomePage() {
   );
   const vaultMap = useMemo(() => new Map((allVaults.data ?? []).map((v) => [v.id, v])), [allVaults.data]);
   const activity = useMemo(
-    () => activityFor(me.address, events.data ?? [], vaultMap, nameOf).slice(0, 8),
-    [me.address, events.data, vaultMap],
+    () => activityFor(me.address, events.data ?? [], { nameOf, now, vaultsById: vaultMap, circles: circles.data }).slice(0, 8),
+    [me.address, events.data, vaultMap, circles.data, now],
   );
 
   // "Your turn" alerts
@@ -253,7 +254,7 @@ export default function HomePage() {
             {loading
               ? [0, 1, 2].map((i) => <CardSkeleton key={i} className="w-[240px] shrink-0" />)
               : [
-                  ...(circles.data ?? []).filter((b) => b.circle.status !== CircleStatus.Finished).map((b) => (
+                  ...(circles.data ?? []).filter((b) => b.circle.status === CircleStatus.Forming || b.circle.status === CircleStatus.Active).map((b) => (
                     <CircleCard key={`c${b.circle.id}`} b={b} now={now} mini />
                   )),
                   ...(vaults.data ?? []).map((v) => <VaultCard key={`v${v.id}`} v={v} now={now} mini />),

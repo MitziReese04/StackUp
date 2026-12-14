@@ -9,6 +9,8 @@
 //!   Missing contributions are covered by the member's collateral and the member is marked
 //!   as defaulted.
 //! * After the last round, members who never defaulted reclaim their collateral.
+//! * While forming, the creator can cancel the circle; everyone who joined gets their
+//!   collateral back.
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
@@ -45,6 +47,8 @@ pub enum CircleError {
     MemberDefaulted = 15,
     AlreadyClaimed = 16,
     NothingToClaim = 17,
+    NotCreator = 18,
+    CreatorNotMember = 19,
 }
 
 #[contracttype]
@@ -54,6 +58,7 @@ pub enum CircleStatus {
     Forming = 0,
     Active = 1,
     Finished = 2,
+    Cancelled = 3,
 }
 
 #[contracttype]
@@ -198,6 +203,25 @@ pub struct CircleFinished {
     pub circle_id: u32,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CollateralRefunded {
+    #[topic]
+    pub circle_id: u32,
+    #[topic]
+    pub member: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CircleCancelled {
+    #[topic]
+    pub circle_id: u32,
+    pub refunded: u32,
+    pub amount: i128,
+}
+
 // ---------------------------------------------------------------- storage helpers
 
 fn bump_instance(env: &Env) {
@@ -295,7 +319,7 @@ pub struct CircleContract;
 
 #[contractimpl]
 impl CircleContract {
-    /// Create a new circle. `members` are listed in payout order.
+    /// Create a new circle. `members` are listed in payout order and must include the creator.
     pub fn create_circle(
         env: Env,
         creator: Address,
@@ -327,6 +351,9 @@ impl CircleContract {
                     panic_with_error!(&env, CircleError::DuplicateMember);
                 }
             }
+        }
+        if !members.contains(&creator) {
+            panic_with_error!(&env, CircleError::CreatorNotMember);
         }
 
         let id: u32 = env
@@ -360,9 +387,6 @@ impl CircleContract {
 
         for m in members.iter() {
             add_circle_of(&env, &m, id);
-        }
-        if !members.contains(&creator) {
-            add_circle_of(&env, &creator, id);
         }
 
         CircleCreated {
@@ -595,6 +619,52 @@ impl CircleContract {
             amount,
         }
         .publish(&env);
+    }
+
+    /// Cancel a circle that is still forming. Only the creator can do this. Everyone who
+    /// already joined gets their collateral back. Returns the number of members refunded.
+    pub fn cancel_circle(env: Env, circle_id: u32, caller: Address) -> u32 {
+        caller.require_auth();
+        let mut c = load_circle(&env, circle_id);
+        if caller != c.creator {
+            panic_with_error!(&env, CircleError::NotCreator);
+        }
+        if c.status != CircleStatus::Forming {
+            panic_with_error!(&env, CircleError::NotForming);
+        }
+
+        let tok = token::Client::new(&env, &c.token);
+        let mut refunded: u32 = 0;
+        let mut total: i128 = 0;
+        for addr in c.members.iter() {
+            let mut m = load_member(&env, circle_id, &addr);
+            if !m.joined || m.collateral_left <= 0 {
+                continue;
+            }
+            let amount = m.collateral_left;
+            m.collateral_left = 0;
+            m.collateral_claimed = true;
+            save_member(&env, circle_id, &addr, &m);
+            tok.transfer(&env.current_contract_address(), &addr, &amount);
+            refunded += 1;
+            total += amount;
+            CollateralRefunded {
+                circle_id,
+                member: addr.clone(),
+                amount,
+            }
+            .publish(&env);
+        }
+
+        c.status = CircleStatus::Cancelled;
+        save_circle(&env, &with_recipient(c));
+        CircleCancelled {
+            circle_id,
+            refunded,
+            amount: total,
+        }
+        .publish(&env);
+        refunded
     }
 
     // ------------------------------------------------------------ reads

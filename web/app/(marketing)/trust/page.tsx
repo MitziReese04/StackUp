@@ -33,17 +33,17 @@ const GUARANTEES = [
   {
     icon: KeyRound,
     title: "Your signature on every action",
-    text: "Joining, paying, withdrawing and approving all require the signature of the account they affect. Nobody can act for you.",
+    text: "Joining, paying, cancelling, withdrawing and approving all require the signature of the account they affect. Nobody can act for you.",
   },
   {
     icon: FileCheck2,
     title: "Rules checked before money moves",
-    text: "Amounts must be positive, members unique, penalties at most 50%, guardian thresholds possible, and unlock dates in the future.",
+    text: "Amounts must be positive, members unique, the creator one of the members, penalties at most 50%, guardian thresholds possible, and unlock dates in the future.",
   },
   {
     icon: Eye,
     title: "Public by design",
-    text: "Every payment emits an event on Stellar. Proof of Savings pages read straight from the chain, with no database in between.",
+    text: "Every payment, join, cancellation and guardian vote emits an event on Stellar. Activity feeds and Proof of Savings pages read straight from the chain, with no database in between.",
   },
   {
     icon: ServerCog,
@@ -53,7 +53,7 @@ const GUARANTEES = [
   {
     icon: ListChecks,
     title: "Tested end to end",
-    text: "11 automated tests cover full circles, defaults, deadlines, unlocks, penalties, guardian votes and bad inputs.",
+    text: "19 automated tests cover full circles, defaults, deadlines, cancellations, unlocks, penalties, guardian votes and bad inputs.",
   },
 ];
 
@@ -64,9 +64,17 @@ const TESTS = [
   ["Circle", "A payment after the deadline counts as late"],
   ["Circle", "Actions without the member's signature are rejected"],
   ["Circle", "Invalid inputs return the right error"],
+  ["Circle", "Cancelling a forming circle refunds everyone who joined"],
+  ["Circle", "Cancelling works even if nobody has joined yet"],
+  ["Circle", "Only the creator can cancel, and only with their signature"],
+  ["Circle", "A circle can't be cancelled once it has started"],
+  ["Circle", "The creator must be one of the circle's members"],
   ["Vault", "Deposits from the owner and a third party, withdraw after unlock"],
   ["Vault", "Early withdrawal sends the right penalty to its recipient"],
-  ["Vault", "2-of-3 guardian approval allows a penalty-free withdrawal; 1 of 3 doesn't; revoke works"],
+  ["Vault", "2-of-3 guardian approval allows one penalty-free withdrawal, then the vault locks again; 1 of 3 doesn't; revoke works"],
+  ["Vault", "Guardians can't approve an emergency the owner never asked for"],
+  ["Vault", "One approval covers exactly one early withdrawal; a new request needs fresh approvals"],
+  ["Vault", "After the unlock date, withdrawing doesn't use up an approved emergency"],
   ["Vault", "Actions without the right signature are rejected"],
   ["Vault", "Invalid inputs return the right error"],
 ];
@@ -75,7 +83,7 @@ const LIMITS = [
   "StackUp runs on the Stellar test network with a test USDC token. Nothing here has real value.",
   "The contracts are tested but have not had an independent security audit.",
   "Gaian runs in mock mode: the on-chain transfer is real, the bank payout is simulated.",
-  "Collateral covers one missed round per member. Choose circle members with that in mind.",
+  "Collateral covers only one missed round per member. A member who has already received the pot and then keeps missing rounds can leave later recipients with a smaller pot. Choose circle members with that in mind.",
 ];
 
 const CONTRACTS = [
@@ -148,7 +156,7 @@ export default function Trust() {
 
       <section className="py-20" aria-labelledby="tests">
         <Container className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-          <SectionHeading id="tests" eyebrow="Test suite" title="11 tests, all passing">
+          <SectionHeading id="tests" eyebrow="Test suite" title="19 tests, all passing">
             Run them yourself with <code className="num text-[15px]">cargo test</code> in the contracts folder.
           </SectionHeading>
           <ul className="space-y-2">

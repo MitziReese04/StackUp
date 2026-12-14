@@ -37,7 +37,14 @@ export default function NewCirclePage() {
   const units = toUnits(amount);
   const nameErr = !name.trim() ? "Give your circle a name." : name.length > 48 ? "Keep it under 48 characters." : null;
   const amountErr = !units || units <= BigInt(0) ? "Enter an amount greater than zero." : null;
-  const membersErr = members.length < 2 ? "Add at least 2 members." : members.length > 12 ? "At most 12 members." : null;
+  const membersErr =
+    members.length < 2
+      ? "Add at least 2 members."
+      : members.length > 12
+        ? "At most 12 members."
+        : !members.includes(me.address)
+          ? "Add yourself: the creator must be one of the members."
+          : null;
   const each = units ? toNumber(units) : 0;
   const n = members.length;
 
