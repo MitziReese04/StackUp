@@ -183,7 +183,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "What is Gaian?",
-    a: "Gaian is a payment partner that turns stablecoins into local currency through QR codes, such as QR Ph in the Philippines and VietQR in Vietnam. This demo runs Gaian in mock mode: the test USDC transfer is real, the bank payout is simulated.",
+    a: "Gaian is a payment partner that turns stablecoins into local currency through QR codes, such as QR Ph in the Philippines and VietQR in Vietnam. By default this demo runs Gaian in mock mode: the test USDC transfer is real, the bank payout is simulated. It can also run against Gaian's sandbox on Stellar testnet.",
   },
 ];
 
