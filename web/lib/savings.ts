@@ -115,6 +115,8 @@ export function activityFor(
         out.push({ ...base, kind: "penalty", title: "Collateral covered a missed payment", amount: e.data.covered, href });
       else if (e.name === "CollateralClaimed" && e.data.member === address)
         out.push({ ...base, kind: "in", title: "Collateral returned", amount: e.data.amount, href });
+      else if (e.name === "CollateralRefunded" && e.data.member === address)
+        out.push({ ...base, kind: "in", title: "Collateral refunded · circle cancelled", amount: e.data.amount, href });
     } else {
       const v = vaultsById.get(e.data.vault_id);
       const mine = v?.owner === address;

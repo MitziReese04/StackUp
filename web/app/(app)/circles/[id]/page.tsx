@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft, Check, Clock, Coins, Crown, ExternalLink, Info, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
+import { ArrowLeft, Ban, Check, Clock, Coins, Crown, ExternalLink, Info, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AddressChip } from "@/components/address";
 import { Amount } from "@/components/amount";
@@ -13,6 +13,7 @@ import { useTx } from "@/components/tx-sheet";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
+import { Sheet } from "@/components/ui/sheet";
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Tip } from "@/components/ui/misc";
 import { circleActions } from "@/lib/actions";
 import { canPayout, periodLabel, potSize, seatsFor, secondsLeft, statusMeta, useNow } from "@/lib/circle-utils";
@@ -88,11 +89,19 @@ export default function CircleDetailPage() {
         <Card className="flex flex-col items-center py-8">
           <CircleRing
             seats={seatsFor(b)}
-            pot={c.status === CircleStatus.Finished ? BigInt(0) : c.pot}
+            pot={c.status === CircleStatus.Finished || c.status === CircleStatus.Cancelled ? BigInt(0) : c.pot}
             potMax={potSize(b)}
             secondsLeft={c.status === CircleStatus.Active ? left : undefined}
             periodSecs={Number(c.period_secs)}
-            centerLabel={c.status === CircleStatus.Forming ? "pot opens soon" : c.status === CircleStatus.Finished ? "circle complete" : `of ${formatUnits(potSize(b), 0)} USDC pot`}
+            centerLabel={
+              c.status === CircleStatus.Forming
+                ? "pot opens soon"
+                : c.status === CircleStatus.Finished
+                  ? "circle complete"
+                  : c.status === CircleStatus.Cancelled
+                    ? "circle cancelled"
+                    : `of ${formatUnits(potSize(b), 0)} USDC pot`
+            }
           />
           <ul className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-small text-ink-2" aria-label="Legend">
             <li className="flex items-center gap-1.5"><Crown className="size-4 fill-gold-400 text-gold-600" /> Receives this round</li>
@@ -133,6 +142,9 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
   const payout = canPayout(b, now);
   const recipient = c.status === CircleStatus.Active ? c.members[c.round] : undefined;
   const left = secondsLeft(b, now);
+  const isCreator = c.creator === me.address;
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const joinedCount = c.members.filter((a) => b.members[a]?.joined).length;
 
   return (
     <Card className="flex flex-col gap-4">
@@ -177,6 +189,47 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
       {isMember && c.status === CircleStatus.Forming && m?.joined && (
         <p className="flex items-center gap-2 rounded-[14px] bg-primary-soft p-3 text-small text-jade-800 dark:text-jade-100">
           <Check className="size-4" /> You&apos;ve joined. Waiting for {c.members.length - c.joined_count} more.
+        </p>
+      )}
+      {isCreator && c.status === CircleStatus.Forming && (
+        <>
+          <Button variant="secondary" className="w-full" disabled={busy} onClick={() => setConfirmCancel(true)}>
+            <Ban /> Cancel circle
+          </Button>
+          <Sheet
+            open={confirmCancel}
+            onOpenChange={setConfirmCancel}
+            title={`Cancel ${c.name}?`}
+            description="Use this if someone is never going to join. It can't be undone."
+          >
+            <p className="text-small text-ink-2">
+              {joinedCount === 0
+                ? "Nobody has joined yet, so there's no collateral to return."
+                : `${joinedCount} ${joinedCount === 1 ? "member has" : "members have"} joined. Each gets their ${formatUnits(c.contribution)} USDC collateral back right away.`}
+            </p>
+            <div className="mt-5 flex gap-2">
+              <Button variant="secondary" className="flex-1" onClick={() => setConfirmCancel(false)}>
+                Keep circle
+              </Button>
+              <Button
+                variant="danger"
+                className="flex-1"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmCancel(false);
+                  run(circleActions.cancel(c));
+                }}
+              >
+                <Ban /> Cancel circle
+              </Button>
+            </div>
+          </Sheet>
+        </>
+      )}
+      {c.status === CircleStatus.Cancelled && (
+        <p className="flex gap-2 rounded-[14px] bg-coral-500/10 p-3 text-small text-coral-700 dark:text-coral-500">
+          <Ban className="size-4 shrink-0" />
+          {m?.joined ? "This circle was cancelled before it started. Your collateral was returned." : "This circle was cancelled before it started. Anyone who joined got their collateral back."}
         </p>
       )}
       {isMember && c.status === CircleStatus.Active && m?.joined && !m.paid_this_round && (
@@ -226,7 +279,7 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
           </Button>
         )
       )}
-      {!isMember && (
+      {!isMember && c.status !== CircleStatus.Cancelled && (
         <p className="flex gap-2 rounded-[14px] bg-sky-500/10 p-3 text-small text-sky-700 dark:text-sky-500">
           <Info className="size-4 shrink-0" /> You&apos;re not a member of this circle. Anyone can still trigger a payout when it&apos;s due.
         </p>
@@ -297,7 +350,7 @@ function RoundsTimeline({ b }: { b: CircleBundle }) {
                 ) : current ? (
                   <Chip tone="jade">This round</Chip>
                 ) : (
-                  <span className="text-small text-muted">Upcoming</span>
+                  <span className="text-small text-muted">{c.status === CircleStatus.Cancelled ? "Cancelled" : "Upcoming"}</span>
                 )}
               </div>
             </li>

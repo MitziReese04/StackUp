@@ -122,7 +122,7 @@ web/
 ## Quick start
 
 ```bash
-# 1. Contracts: unit tests (14 tests)
+# 1. Contracts: unit tests (19 tests)
 cd contracts && cargo test && cd ..
 
 # 2. Testnet: identities, deploy, test USDC, bindings, web/.env.local
@@ -200,16 +200,19 @@ The shared rules for both contracts:
 
 | Function | Auth | What it does |
 |---|---|---|
-| `create_circle(creator, token, name, contribution, period_secs, members) -> u32` | creator | Creates a *Forming* circle. The creator must be in `members` (2–12, unique). Requires `contribution > 0`, `period_secs ≥ 30` and `name` of 1–48 chars. The member order is the payout order. |
+| `create_circle(creator, token, name, contribution, period_secs, members) -> u32` | creator | Creates a *Forming* circle. The creator must be in `members` (2–12, unique), otherwise `CreatorNotMember`. Requires `contribution > 0`, `period_secs ≥ 30` and `name` of 1–48 chars. The member order is the payout order. |
 | `join(circle_id, member)` | member | Locks collateral equal to **one contribution**. Once everyone has joined, the circle becomes *Active* and round 1's deadline starts. |
 | `contribute(circle_id, member)` | member | Pays this round's contribution into the pot. It is *on time* if made before the deadline, otherwise *late*. Late payments are still accepted until payout. |
 | `payout(circle_id)` | anyone | Allowed once everyone has paid, or after the deadline. Anyone who hasn't paid is covered from their collateral and marked **defaulted**. The pot goes to this round's recipient. After the last round the circle is *Finished*. |
 | `claim_collateral(circle_id, member)` | member | After *Finished*, returns any collateral that wasn't used. |
+| `cancel_circle(circle_id, caller) -> u32` | creator | Only while *Forming*, only by the creator (`NotCreator` otherwise). Refunds the collateral of every member who joined, sets the status to *Cancelled* and returns how many members were refunded. Use it when someone never joins. |
 | `get_circle`, `get_member`, `get_payouts`, `circles_of`, `circle_count` | — | Views. |
 
-**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`.
+**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`, `collateral_refunded` (one per refunded member), `circle_cancelled`.
 
-**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim.
+**Statuses:** `0` Forming · `1` Active · `2` Finished · `3` Cancelled.
+
+**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim · `18` NotCreator · `19` CreatorNotMember.
 
 ### `stackup-vault`
 
@@ -241,6 +244,11 @@ The shared rules for both contracts:
 | 8 | Guardians can't approve an emergency the owner never requested | vault |
 | 9 | An approved emergency covers exactly one early withdrawal; a new request needs fresh approvals | vault |
 | 10 | After unlock, withdrawals don't consume an approved emergency | vault |
+| 11 | Cancelling a forming circle refunds everyone who joined and closes it | circle |
+| 12 | Cancelling with nobody joined works and refunds nothing | circle |
+| 13 | Only the creator can cancel, and only with their signature | circle |
+| 14 | A circle can't be cancelled once it is active | circle |
+| 15 | A circle can't be created by someone who isn't one of its members | circle |
 | + | Invalid inputs and typed errors; actions fail without the right signer | both |
 
 ---

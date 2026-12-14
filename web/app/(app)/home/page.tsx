@@ -253,7 +253,7 @@ export default function HomePage() {
             {loading
               ? [0, 1, 2].map((i) => <CardSkeleton key={i} className="w-[240px] shrink-0" />)
               : [
-                  ...(circles.data ?? []).filter((b) => b.circle.status !== CircleStatus.Finished).map((b) => (
+                  ...(circles.data ?? []).filter((b) => b.circle.status === CircleStatus.Forming || b.circle.status === CircleStatus.Active).map((b) => (
                     <CircleCard key={`c${b.circle.id}`} b={b} now={now} mini />
                   )),
                   ...(vaults.data ?? []).map((v) => <VaultCard key={`v${v.id}`} v={v} now={now} mini />),

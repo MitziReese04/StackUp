@@ -89,7 +89,9 @@ export const CircleError = {
   14 : { message: "NotFinished" },
   15 : { message: "MemberDefaulted" },
   16 : { message: "AlreadyClaimed" },
-  17 : { message: "NothingToClaim" }
+  17 : { message: "NothingToClaim" },
+  18 : { message: "NotCreator" },
+  19 : { message: "CreatorNotMember" }
 }
 
 /**
@@ -140,7 +142,11 @@ export enum CircleStatus {
   /**
    * Enum Case: Finished
    */
-  Finished = 2
+  Finished = 2,
+  /**
+   * Enum Case: Cancelled
+   */
+  Cancelled = 3
 }
 
 /**
@@ -190,6 +196,18 @@ export interface CircleFinishedEvent {
 }
 
 /**
+ * Event: CircleCancelled
+ */
+export interface CircleCancelledEvent {
+  name: "CircleCancelled";
+  data: {
+    circle_id: number;
+    refunded?: number;
+    amount?: bigint;
+  };
+}
+
+/**
  * Event: CollateralClaimed
  */
 export interface CollateralClaimedEvent {
@@ -200,5 +218,17 @@ export interface CollateralClaimedEvent {
     amount?: bigint;
   };
 }
-    export type ContractEvent = JoinedEvent | PayoutEvent | DefaultedEvent | ContributedEvent | CircleCreatedEvent | CircleStartedEvent | CircleFinishedEvent | CollateralClaimedEvent;
+
+/**
+ * Event: CollateralRefunded
+ */
+export interface CollateralRefundedEvent {
+  name: "CollateralRefunded";
+  data: {
+    circle_id: number;
+    member: string;
+    amount?: bigint;
+  };
+}
+    export type ContractEvent = JoinedEvent | PayoutEvent | DefaultedEvent | ContributedEvent | CircleCreatedEvent | CircleStartedEvent | CircleFinishedEvent | CircleCancelledEvent | CollateralClaimedEvent | CollateralRefundedEvent;
     

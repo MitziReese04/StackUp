@@ -48,7 +48,7 @@ export function CircleCard({ b, now, mini }: { b: CircleBundle; now: number; min
             <div className="text-right">
               <p className="label-micro text-muted">Round</p>
               <p className="num text-h3 font-semibold text-ink">
-                {c.status === CircleStatus.Forming ? `${c.joined_count}/${n} joined` : `${Math.min(c.round + 1, n)} of ${n}`}
+                {c.status === CircleStatus.Forming ? `${c.joined_count}/${n} joined` : c.status === CircleStatus.Cancelled ? "—" : `${Math.min(c.round + 1, n)} of ${n}`}
               </p>
             </div>
           </div>

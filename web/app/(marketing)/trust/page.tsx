@@ -33,12 +33,12 @@ const GUARANTEES = [
   {
     icon: KeyRound,
     title: "Your signature on every action",
-    text: "Joining, paying, withdrawing and approving all require the signature of the account they affect. Nobody can act for you.",
+    text: "Joining, paying, cancelling, withdrawing and approving all require the signature of the account they affect. Nobody can act for you.",
   },
   {
     icon: FileCheck2,
     title: "Rules checked before money moves",
-    text: "Amounts must be positive, members unique, penalties at most 50%, guardian thresholds possible, and unlock dates in the future.",
+    text: "Amounts must be positive, members unique, the creator one of the members, penalties at most 50%, guardian thresholds possible, and unlock dates in the future.",
   },
   {
     icon: Eye,
@@ -53,13 +53,18 @@ const GUARANTEES = [
   {
     icon: ListChecks,
     title: "Tested end to end",
-    text: "14 automated tests cover full circles, defaults, deadlines, unlocks, penalties, guardian votes and bad inputs.",
+    text: "19 automated tests cover full circles, defaults, deadlines, cancellations, unlocks, penalties, guardian votes and bad inputs.",
   },
 ];
 
 const TESTS = [
   ["Circle", "Full circle with 4 members, nobody defaults: everyone is paid once and gets collateral back"],
   ["Circle", "A missed round is covered by collateral; everyone else is still paid in full"],
+  ["Circle", "Cancelling a forming circle refunds everyone who joined"],
+  ["Circle", "Cancelling works even if nobody has joined yet"],
+  ["Circle", "Only the creator can cancel, and only with their signature"],
+  ["Circle", "A circle can't be cancelled once it has started"],
+  ["Circle", "The creator must be one of the circle's members"],
   ["Circle", "Payout before the deadline fails unless everyone has paid"],
   ["Circle", "A payment after the deadline counts as late"],
   ["Circle", "Actions without the member's signature are rejected"],
@@ -151,7 +156,7 @@ export default function Trust() {
 
       <section className="py-20" aria-labelledby="tests">
         <Container className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-          <SectionHeading id="tests" eyebrow="Test suite" title="14 tests, all passing">
+          <SectionHeading id="tests" eyebrow="Test suite" title="19 tests, all passing">
             Run them yourself with <code className="num text-[15px]">cargo test</code> in the contracts folder.
           </SectionHeading>
           <ul className="space-y-2">
