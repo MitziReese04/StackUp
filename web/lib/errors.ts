@@ -53,6 +53,8 @@ const PATTERNS: Array<[RegExp, string]> = [
   [/account not found|Account not found/i, "This account isn't funded on testnet yet."],
   [/user declined|rejected|cancel/i, "You cancelled the signature request."],
   [/tx_bad_seq|bad sequence/i, "Another transaction was in flight. Please try again."],
+  [/tx_too_late/i, "The payment window closed before it was sent. Get a fresh quote."],
+  [/op_over_source_max|op_too_few_offers/i, "The XLM price moved before the payment went through. Get a fresh quote."],
   [/timeout|timed out|still pending/i, "Stellar is taking longer than usual. Please try again in a moment."],
   [/Failed to fetch|NetworkError|ECONN/i, "We couldn't reach the Stellar network. Check your connection."],
 ];
