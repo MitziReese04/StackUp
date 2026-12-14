@@ -28,7 +28,7 @@ export const EXPERT_URL = "https://stellar.expert/explorer/testnet";
 
 export const isConfigured = Boolean(CIRCLE_CONTRACT_ID && VAULT_CONTRACT_ID && TOKEN_CONTRACT_ID);
 
-export type PersonaId = "alice" | "bob" | "carol" | "dave" | "admin";
+export type PersonaId = "alice" | "bob" | "carol" | "dave" | "school" | "admin";
 
 export interface Persona {
   id: PersonaId;
@@ -78,6 +78,16 @@ export const PERSONAS: Persona[] = [
     address: process.env.NEXT_PUBLIC_PERSONA_DAVE ?? "",
   },
   {
+    // Fictional demo school: receives tuition escrows (Trustless Work). Not a saver.
+    id: "school",
+    name: "Sampaguita Demo College",
+    city: "Manila",
+    country: "Philippines",
+    flag: "🏫",
+    currency: "PHP",
+    address: process.env.NEXT_PUBLIC_PERSONA_SCHOOL ?? "",
+  },
+  {
     id: "admin",
     name: "Admin",
     city: "Testnet",
@@ -87,6 +97,9 @@ export const PERSONAS: Persona[] = [
     address: process.env.NEXT_PUBLIC_PERSONA_ADMIN ?? "",
   },
 ];
+
+/** Personas who save: circle members, guardians, certificate holders (not the demo school or admin). */
+export const SAVER_PERSONAS = PERSONAS.filter((p) => p.id !== "admin" && p.id !== "school");
 
 /** Known addresses get friendly names everywhere in the UI. */
 export function knownName(address: string): { name: string; flag?: string } | null {

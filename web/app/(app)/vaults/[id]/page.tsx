@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  GraduationCap,
   HandCoins,
   Lock,
   LockOpen,
@@ -169,7 +170,20 @@ export default function VaultDetailPage() {
         <div className="space-y-4">
           <LockCard v={v} now={now} />
           {isOwner ? (
-            <WithdrawPanel v={v} open={open} unlocked={unlocked} />
+            <>
+              <WithdrawPanel v={v} open={open} unlocked={unlocked} />
+              <Card className="space-y-3 p-5">
+                <Button variant="secondary" size="lg" className="w-full" asChild>
+                  <Link href={`/tuition?vault=${v.id}`}>
+                    <GraduationCap /> Pay tuition via escrow
+                  </Link>
+                </Button>
+                <p className="text-small text-muted">
+                  Held by a Trustless Work escrow until the school confirms enrolment. It&apos;s paid from your wallet in Circle&apos;s
+                  testnet USDC, not from this vault&apos;s savings.
+                </p>
+              </Card>
+            </>
           ) : (
             <Button size="lg" className="w-full" asChild>
               <Link href={`/send/${v.id}`}>

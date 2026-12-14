@@ -1,6 +1,7 @@
 "use client";
 
-import { Clock, Coins, Crown, HandCoins, Plus, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Clock, Coins, Crown, GraduationCap, HandCoins, Plus, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
@@ -22,6 +23,7 @@ import { useRates } from "@/lib/use-rates";
 import { activityFor } from "@/lib/activity";
 import { savingsSeries, totalsFor } from "@/lib/savings";
 import { useApp, useMe } from "@/lib/store";
+import { SCHOOL_NAME, tuition } from "@/lib/tuition";
 
 function greeting() {
   const h = new Date().getHours();
@@ -40,6 +42,13 @@ export default function HomePage() {
   const vaults = useMyVaults(me.address);
   const allVaults = useAllVaults();
   const events = useEvents();
+  // Tuition escrows waiting on this persona (Trustless Work). Silent if it's not set up or down.
+  const escrows = useQuery({
+    queryKey: ["tuition", me.address],
+    queryFn: () => tuition.overview(me.address),
+    refetchInterval: 30_000,
+    retry: false,
+  });
 
   const totals = useMemo(
     () => totalsFor(me.address, circles.data ?? [], vaults.data ?? []),
@@ -176,8 +185,34 @@ export default function HomePage() {
         });
       }
     }
+    const o = escrows.data;
+    for (const e of o?.escrows ?? []) {
+      const school = me.address === o?.school.address;
+      const mine = school ? e.status === "funded" : e.approver === me.address && (e.status === "marked" || e.status === "approved");
+      if (!mine) continue;
+      list.push({
+        key: `tuition-${e.contractId}`,
+        node: (
+          <AlertCard
+            icon={<GraduationCap />}
+            badge="Tuition escrow"
+            title={school ? `Confirm enrolment for ${nameOf(e.approver)}` : `Release tuition to ${SCHOOL_NAME}`}
+            text={
+              school
+                ? `${Number(e.amount).toLocaleString("en-US")} USDC is waiting in escrow for you.`
+                : `Enrolment confirmed. ${Number(e.schoolGets).toLocaleString("en-US", { maximumFractionDigits: 7 })} USDC goes to the school after the 0.3% Trustless Work fee.`
+            }
+            action={
+              <Button size="sm" asChild>
+                <Link href="/tuition">{school ? "Confirm" : "Release"}</Link>
+              </Button>
+            }
+          />
+        ),
+      });
+    }
     return list;
-  }, [circles.data, allVaults.data, me.address, now, busy, run]);
+  }, [circles.data, allVaults.data, escrows.data, me.address, now, busy, run]);
 
   const loading = circles.isLoading || vaults.isLoading;
   const hasStuff = (circles.data?.length ?? 0) + (vaults.data?.length ?? 0) > 0;
