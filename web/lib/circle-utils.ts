@@ -49,6 +49,79 @@ export function potSize(b: CircleBundle): bigint {
   return b.circle.contribution * BigInt(b.circle.members.length);
 }
 
+export interface PayoutPreview {
+  recipient: string;
+  /** members × contribution */
+  full: bigint;
+  /** Contributions so far plus the collateral that would cover anyone who hasn't paid. */
+  gross: bigint;
+  shortfall: bigint;
+  /** Members who haven't paid this round. */
+  missing: number;
+  /** Of those, how many collateral can't fully cover. */
+  uncoveredMisses: number;
+  debtSettled: bigint;
+  refilled: bigint;
+  net: bigint;
+}
+
+/**
+ * What `payout` would do if called now. Mirrors the contract: unpaid members are covered from
+ * collateral (the rest becomes debt), then the recipient's pot pays their debt, refills their
+ * collateral, and the rest goes to them. Assumes nobody else pays before the payout.
+ */
+export function payoutPreview(b: CircleBundle): PayoutPreview | null {
+  const c = b.circle;
+  if (c.status !== CircleStatus.Active) return null;
+  const C = c.contribution;
+  const zero = BigInt(0);
+  const recipient = c.members[c.round];
+  let gross = c.pot;
+  let missing = 0;
+  let uncoveredMisses = 0;
+  let rDebt = b.members[recipient]?.debt ?? zero;
+  let rColl = b.members[recipient]?.collateral_left ?? zero;
+  for (const a of c.members) {
+    const m = b.members[a];
+    if (!m || m.paid_this_round) continue;
+    const covered = m.collateral_left >= C ? C : m.collateral_left;
+    gross += covered;
+    missing++;
+    if (covered < C) uncoveredMisses++;
+    if (a === recipient) {
+      rColl -= covered;
+      rDebt += C - covered;
+    }
+  }
+  const full = C * BigInt(c.members.length);
+  const debtSettled = rDebt < gross ? rDebt : gross;
+  const missingColl = C - rColl;
+  const left = gross - debtSettled;
+  const refilled = missingColl > zero ? (missingColl < left ? missingColl : left) : zero;
+  return {
+    recipient,
+    full,
+    gross,
+    shortfall: full - gross,
+    missing,
+    uncoveredMisses,
+    debtSettled,
+    refilled,
+    net: gross - debtSettled - refilled,
+  };
+}
+
+/** One-line summary of a payout's breakdown, for toasts and the tx sheet. */
+export function payoutBreakdown(p: { gross: bigint; shortfall: bigint; debtSettled: bigint; refilled: bigint; net: bigint }, fmt: (u: bigint) => string): string {
+  const zero = BigInt(0);
+  const parts = [`Pot ${fmt(p.gross)}`];
+  if (p.shortfall > zero) parts.push(`${fmt(p.shortfall)} short`);
+  if (p.debtSettled > zero) parts.push(`${fmt(p.debtSettled)} paid debt`);
+  if (p.refilled > zero) parts.push(`${fmt(p.refilled)} refilled collateral`);
+  if (p.debtSettled > zero || p.refilled > zero) parts.push(`${fmt(p.net)} received`);
+  return parts.join(" · ");
+}
+
 export function secondsLeft(b: CircleBundle, now: number): number {
   return Number(b.circle.round_deadline) - now;
 }

@@ -102,7 +102,7 @@ export default function HomePage() {
               title={`${c.name} #${c.id}: pot is ready for ${rec === me.address ? "you" : nameOf(rec)}`}
               text="Anyone can trigger the payout once the round is complete."
               action={
-                <Button size="sm" variant="gold" disabled={busy} onClick={() => run(circleActions.payout(c, nameOf(rec)))}>
+                <Button size="sm" variant="gold" disabled={busy} onClick={() => run(circleActions.payout(b, nameOf(rec)))}>
                   Pay out
                 </Button>
               }

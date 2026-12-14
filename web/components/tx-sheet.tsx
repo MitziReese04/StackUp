@@ -40,6 +40,8 @@ export interface TxOptions<R = unknown> {
   action: (h: TxHelpers) => Promise<R>;
   successTitle?: string | ((r: R) => string);
   successText?: string | ((r: R) => string);
+  /** Replaces `amount` once confirmed, e.g. with what the contract actually paid. */
+  successAmount?: (r: R) => { units: bigint; tone?: "default" | "gold" | "coral"; caption?: string } | null;
   next?: { label: string; href?: string; onClick?: () => void };
   onSuccess?: (r: R, hash: string) => void;
 }
@@ -121,6 +123,7 @@ export function TxProvider({ children }: { children: React.ReactNode }) {
   const o = s.opts;
   const resolve = (v: string | ((r: never) => string) | undefined) =>
     typeof v === "function" ? (v as (r: unknown) => string)(s.result) : v;
+  const amount = (done && o?.successAmount ? o.successAmount(s.result as never) : null) ?? o?.amount;
 
   return (
     <TxContext.Provider value={{ run, busy }}>
@@ -132,10 +135,10 @@ export function TxProvider({ children }: { children: React.ReactNode }) {
         title={done ? (resolve(o?.successTitle) ?? "Done!") : (o?.title ?? "")}
         description={done ? resolve(o?.successText) : undefined}
       >
-        {o?.amount && (
+        {amount && (
           <div className="mb-5 rounded-[16px] bg-surface-2 p-4">
-            {o.amount.caption && <p className="label-micro mb-1 text-muted">{o.amount.caption}</p>}
-            <Amount units={o.amount.units} size="lg" tone={done && o.amount.tone ? o.amount.tone : "default"} />
+            {amount.caption && <p className="label-micro mb-1 text-muted">{amount.caption}</p>}
+            <Amount units={amount.units} size="lg" tone={done && amount.tone ? amount.tone : "default"} />
           </div>
         )}
 

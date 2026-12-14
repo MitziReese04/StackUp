@@ -4,7 +4,8 @@ import type { TxOptions } from "@/components/tx-sheet";
 import { TOKEN_CONTRACT_ID } from "./config";
 import { formatUnits } from "./format";
 import { payoutConfetti } from "./confetti";
-import type { CircleInfo, VaultInfo } from "./queries";
+import { payoutBreakdown, payoutPreview } from "./circle-utils";
+import type { CircleBundle, CircleInfo, PayoutRecord, VaultInfo } from "./queries";
 import { circleClient, vaultClient } from "./stellar";
 
 const T = "USDC";
@@ -35,15 +36,59 @@ export const circleActions = {
     };
   },
 
-  payout(c: CircleInfo, recipientName: string): TxOptions {
-    const pot = c.contribution * BigInt(c.members.length);
+  payout(b: CircleBundle, recipientName: string): TxOptions<PayoutRecord | null> {
+    const c = b.circle;
+    const p = payoutPreview(b);
+    const fmt = (u: bigint) => formatUnits(u);
     return {
       title: `Pay out round ${c.round + 1}`,
       kind: "circle",
-      amount: { units: pot, tone: "gold", caption: `Pot for ${recipientName}` },
-      action: (h) => h.send(() => circleClient(h.address).payout({ circle_id: c.id })),
-      successTitle: `🎉 ${recipientName} received the pot`,
-      successText: "Anyone who missed a payment was covered by their collateral.",
+      amount: p
+        ? {
+            units: p.net,
+            tone: "gold",
+            caption:
+              p.net === p.full
+                ? `Pot for ${recipientName}`
+                : `Expected for ${recipientName} · ${payoutBreakdown(p, fmt)}`,
+          }
+        : undefined,
+      action: async (h) => {
+        await h.send(() => circleClient(h.address).payout({ circle_id: c.id }));
+        // Read back what the contract actually recorded for this round.
+        const list = await circleClient(h.address)
+          .get_payouts({ circle_id: c.id })
+          .then((r) => r.result)
+          .catch(() => [] as PayoutRecord[]);
+        return list.find((x) => x.round === c.round) ?? null;
+      },
+      successAmount: (r) =>
+        r && {
+          units: r.net,
+          tone: "gold",
+          caption:
+            r.net === r.amount && r.shortfall === BigInt(0)
+              ? `Pot for ${recipientName}`
+              : `Received by ${recipientName} · ${payoutBreakdown(
+                  { gross: r.amount, shortfall: r.shortfall, debtSettled: r.debt_settled, refilled: r.refilled, net: r.net },
+                  fmt,
+                )}`,
+        },
+      successTitle: (r) => `🎉 ${recipientName} received ${r ? `${fmt(r.net)} ${T}` : "the pot"}`,
+      successText: (r) => {
+        if (!r) return "The payout went through.";
+        const parts: string[] = [];
+        if (r.defaults === 0) parts.push("Everyone paid in full.");
+        else if (r.shortfall === BigInt(0))
+          parts.push(`${r.defaults} missed ${r.defaults === 1 ? "payment was" : "payments were"} covered by collateral.`);
+        else parts.push(`${r.defaults} missed ${r.defaults === 1 ? "payment" : "payments"}; collateral couldn't cover all of it, so the pot was ${fmt(r.shortfall)} ${T} short.`);
+        const kept = r.debt_settled + r.refilled;
+        if (kept > BigInt(0)) {
+          const what = [r.debt_settled > BigInt(0) ? `${fmt(r.debt_settled)} paid off debt` : "", r.refilled > BigInt(0) ? `${fmt(r.refilled)} refilled collateral` : ""].filter(Boolean).join(" and ");
+          parts.push(`From the ${fmt(r.amount)} ${T} pot, ${what} first.`);
+        }
+        return parts.join(" ");
+      },
       // The circle page celebrates payouts itself (also those triggered by others).
       onSuccess: () => {
         if (!window.location.pathname.startsWith(`/circles/${c.id}`)) payoutConfetti();
