@@ -4,12 +4,12 @@ import {
   CalendarCheck,
   Coins,
   Crown,
-  GraduationCap,
   HeartHandshake,
   Lock,
   LockOpen,
   ScanLine,
   ShieldAlert,
+  ShieldCheck,
   TriangleAlert,
   UserPlus,
   Users,
@@ -28,13 +28,21 @@ const JUMP = [
   { href: "#vaults", label: "Goal Vaults", icon: Lock },
   { href: "#proof", label: "Proof of Savings", icon: BadgeCheck },
   { href: "#spend", label: "Spend via QR", icon: ScanLine },
-  { href: "#tuition", label: "Tuition escrow", icon: GraduationCap },
+  { href: "#safe-pay", label: "Safe Pay", icon: ShieldCheck },
 ];
 
-const TUITION_STEPS = [
-  ["Pay into escrow", "Choose the amount. StackUp creates a Trustless Work escrow and funds it from your wallet, in Circle's testnet USDC."],
-  ["School confirms", "Sampaguita Demo College (a fictional demo school) marks “Semester 1 enrolment confirmed”."],
-  ["You approve & release", "Only you can release it, and it can only go to the school. Trustless Work keeps a 0.3% fee on release."],
+const SAFE_PAY_PURPOSES = [
+  ["🎓 Tuition", "Enrolment confirmed"],
+  ["🏠 Rent / deposit", "Keys handed over"],
+  ["🔧 Home repair", "Work finished"],
+  ["📦 Purchase", "Item delivered"],
+  ["🤝 Other", "Your own milestone"],
+];
+
+const SAFE_PAY_STEPS = [
+  ["Pay into escrow", "Pick what you're paying for and the amount. StackUp creates a Trustless Work escrow and funds it from your wallet, in Circle's testnet USDC."],
+  ["The payee confirms", "The payee marks the milestone done, for example “Enrolment confirmed” or “Keys handed over”. In the demo the payee is Sampaguita Demo College, a fictional persona."],
+  ["You approve & release", "Only you can release it, and it can only go to the payee. Trustless Work keeps a 0.3% fee on release."],
 ];
 
 const CIRCLE_STAGES = [
@@ -325,14 +333,21 @@ export default function HowItWorks() {
         </Container>
       </section>
 
-      {/* ---------------------------------------------------------------- Tuition */}
-      <section id="tuition" className="scroll-mt-28 py-20" aria-labelledby="hw-tuition">
+      {/* ---------------------------------------------------------------- Safe Pay */}
+      <section id="safe-pay" className="scroll-mt-28 py-20" aria-labelledby="hw-safe-pay">
         <Container>
-          <SectionHeading id="hw-tuition" eyebrow="Tuition escrow" title="Tuition that only reaches the school, when you say so">
-            A Trustless Work escrow on Stellar holds the money until the school confirms enrolment and you release it.
+          <SectionHeading id="hw-safe-pay" eyebrow="Safe Pay" title="Pay for something big, and release it only when it's done">
+            A Trustless Work escrow on Stellar holds the money until the payee confirms they&apos;ve done their part and you release it.
           </SectionHeading>
-          <ol className="mt-10 grid gap-4 md:grid-cols-3">
-            {TUITION_STEPS.map(([t, d], i) => (
+          <ul className="mt-8 flex flex-wrap gap-2" aria-label="What you can pay for">
+            {SAFE_PAY_PURPOSES.map(([p, m]) => (
+              <li key={p} className="rounded-full border border-line bg-surface px-3.5 py-1.5 text-small text-ink-2">
+                <span className="font-semibold text-ink">{p}</span> · {m}
+              </li>
+            ))}
+          </ul>
+          <ol className="mt-6 grid gap-4 md:grid-cols-3">
+            {SAFE_PAY_STEPS.map(([t, d], i) => (
               <Reveal as="li" key={t} className="rounded-[20px] border border-line bg-surface p-5 shadow-card">
                 <span className="num flex size-9 items-center justify-center rounded-full bg-primary text-small font-bold text-primary-ink">
                   {i + 1}
@@ -344,9 +359,9 @@ export default function HowItWorks() {
           </ol>
           <p className="mt-6 text-small text-muted">
             Trustless Work builds each escrow transaction; StackUp checks it (network, account, contract, roles, asset and
-            amount) before you sign. The escrow uses Circle&apos;s testnet USDC from your wallet, not vault savings, because
-            Trustless Work&apos;s fee wallet can&apos;t receive StackUp&apos;s test token. If you&apos;re short, StackUp swaps a
-            little XLM for it. For 50 USDC, the school receives 49.85 and Trustless Work 0.15 (0.3%).
+            amount, milestone) before you sign. The escrow uses Circle&apos;s testnet USDC from your wallet, not vault savings,
+            because Trustless Work&apos;s fee wallet can&apos;t receive StackUp&apos;s test token. If you&apos;re short, StackUp
+            swaps a little XLM for it. For 50 USDC, the payee receives 49.85 and Trustless Work 0.15 (0.3%).
           </p>
         </Container>
       </section>

@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { HttpError, overview } from "@/lib/trustless-server";
 import { handle } from "./_util";
 
-// Tuition escrows for an address (payer or school), with live on-chain status. Never 5xx for
+// Safe Pay escrows for an address (payer or payee), with live on-chain status. Never 5xx for
 // "Trustless Work is down": that comes back as { available: false } so the page can say so.
 export async function GET(req: Request) {
   await connection();
