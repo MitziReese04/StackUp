@@ -120,7 +120,11 @@ export default function SpendPage() {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-h1 font-bold text-heading">Spend</h1>
-          <p className="text-ink-2">Pay any VietQR or QR Ph code from your unlocked savings.</p>
+          <p className="text-ink-2">
+            {mode === "live"
+              ? "Pay a VietQR or QR Ph code through Gaian, from your wallet's XLM or Circle testnet USDC."
+              : "Pay any VietQR or QR Ph code from your wallet or unlocked vault savings."}
+          </p>
         </div>
         {mode === "mock" ? <Chip tone="amber">Mock mode</Chip> : <Chip tone="sky">Gaian sandbox · testnet</Chip>}
       </div>
