@@ -2,7 +2,7 @@
 
 import { Wallet } from "lucide-react";
 import { toast } from "sonner";
-import { PERSONAS } from "@/lib/config";
+import { SAVER_PERSONAS } from "@/lib/config";
 import { useApp } from "@/lib/store";
 import { connectWallet } from "@/lib/wallet";
 import { Avatar } from "./avatar";
@@ -19,7 +19,7 @@ export function PersonaGate() {
         Pick a demo persona — no wallet needed. Each one is a real funded testnet account.
       </p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
-        {PERSONAS.filter((p) => p.id !== "admin").map((p) => (
+        {SAVER_PERSONAS.map((p) => (
           <button
             key={p.id}
             type="button"

@@ -32,6 +32,13 @@ export interface TxHelpers {
    * its memo), submit it to Horizon and return the hash. Advances the step indicator.
    */
   sendXdr: (xdr: string) => Promise<{ hash: string }>;
+  /**
+   * Sign a ready-made transaction exactly as given and return it signed, without submitting it
+   * (e.g. a Trustless Work escrow step, which is submitted through Trustless Work). Call `track`
+   * with the hash once it has landed so the sheet can link it.
+   */
+  signXdr: (xdr: string) => Promise<string>;
+  track: (hash: string) => void;
   /** A signer that advances the step indicator; for classic transactions. */
   sign: SignTransaction;
   setStep: (s: Step) => void;
@@ -115,6 +122,13 @@ export function TxProvider({ children }: { children: React.ReactNode }) {
           const hash = sent.sendTransactionResponse?.hash ?? "";
           lastHash = hash;
           return { result: sent.result, hash };
+        },
+        signXdr: async (xdr) => {
+          const { signedTxXdr } = await sign(xdr, { networkPassphrase: NETWORK_PASSPHRASE, address: who.address });
+          return signedTxXdr;
+        },
+        track: (hash) => {
+          lastHash = hash;
         },
         sendXdr: async (xdr) => {
           const { signedTxXdr } = await sign(xdr, { networkPassphrase: NETWORK_PASSPHRASE, address: who.address });

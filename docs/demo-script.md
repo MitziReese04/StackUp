@@ -30,6 +30,16 @@ The seeded "Barkada Circle" has all four members joined, and **only Dave has alr
 
 Once the vault unlocks, you can also show a normal **Withdraw** with no penalty.
 
+**Optional: Safe Pay escrow (Trustless Work, about 45 s).** Tuition is the example; Safe Pay also covers rent deposits, home repairs and purchases. Use this in place of the emergency segment, or as an encore.
+
+| Persona | Action | What to say |
+|---|---|---|
+| Alice | **Vault** → **Pay safely with escrow** (or **Safe Pay**). The purpose is already **🎓 Tuition** with "Enrolment confirmed"; 50 USDC → **Create & fund escrow** | "Safe Pay works for rent, repairs or purchases too; for tuition the milestone is enrolment. The fee is shown up front: Trustless Work keeps 0.3% on release, so the payee gets 49.85. The escrow is paid from her wallet in Circle's testnet USDC; StackUp swaps a little XLM if she's short." The card shows *Waiting for Sampaguita Demo College to confirm*. |
+| Sampaguita Demo College 🏫 | Switch persona: Home shows **Confirm “Enrolment confirmed” for Alice** → **Confirm** → **Confirm** on the Safe Pay page | "The payee can't take the money. It can only confirm it did its part." |
+| Alice | **Safe Pay** → **Approve & release** | "Only Alice can release it, and it can only go to the payee." Open the escrow on stellar.expert. |
+
+Needs `TRUSTLESS_WORK_API_KEY` in `web/.env.local` and the `school` persona from `./scripts/setup.sh`. If Trustless Work's testnet API is down, the Safe Pay page says so and pauses new steps; skip the segment.
+
 **Spend runs against Gaian's sandbox** (`GAIAN_MODE=live` in `web/.env.local`).
 
 Before the demo:

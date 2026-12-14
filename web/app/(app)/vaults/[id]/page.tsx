@@ -39,6 +39,7 @@ import { EXPERT_URL, VAULT_CONTRACT_ID, knownName } from "@/lib/config";
 import { payoutConfetti, smallConfetti } from "@/lib/confetti";
 import { formatCountdown, formatDate, formatRelative, formatUnits, pct, shortAddress, toNumber, toUnits } from "@/lib/format";
 import { useDeposits, useEvents, useVault, type VaultInfo } from "@/lib/queries";
+import { purposeForVault } from "@/lib/safe-pay";
 import { useMe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -169,7 +170,20 @@ export default function VaultDetailPage() {
         <div className="space-y-4">
           <LockCard v={v} now={now} />
           {isOwner ? (
-            <WithdrawPanel v={v} open={open} unlocked={unlocked} />
+            <>
+              <WithdrawPanel v={v} open={open} unlocked={unlocked} />
+              <Card className="space-y-3 p-5">
+                <Button variant="secondary" size="lg" className="w-full" asChild>
+                  <Link href={`/safe-pay?vault=${v.id}&purpose=${purposeForVault(v.name, v.icon)}`}>
+                    <ShieldCheck /> Pay safely with escrow
+                  </Link>
+                </Button>
+                <p className="text-small text-muted">
+                  Safe Pay holds the money in a Trustless Work escrow until the payee confirms they&apos;ve done their part. It&apos;s
+                  paid from your wallet in Circle&apos;s testnet USDC, not from this vault&apos;s savings.
+                </p>
+              </Card>
+            </>
           ) : (
             <Button size="lg" className="w-full" asChild>
               <Link href={`/send/${v.id}`}>

@@ -16,7 +16,7 @@ import { TryDemoButton } from "@/components/site/cta";
 import { LiveStats } from "@/components/site/live-stats";
 import { Reveal } from "@/components/site/reveal";
 import { Container, PageHero, SectionHeading } from "@/components/site/section";
-import { CIRCLE_CONTRACT_ID, EXPERT_URL, REFLECTOR_FEEDS, TOKEN_CONTRACT_ID, VAULT_CONTRACT_ID } from "@/lib/config";
+import { CIRCLE_CONTRACT_ID, EXPERT_URL, REFLECTOR_FEEDS, TOKEN_CONTRACT_ID, TRUSTLESS_WORK_DEPLOYER, VAULT_CONTRACT_ID } from "@/lib/config";
 import { shortAddress } from "@/lib/format";
 
 export const metadata: Metadata = {
@@ -94,6 +94,7 @@ const LIMITS = [
   "The contracts are tested but have not had an independent security audit.",
   "Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated. Live mode uses Gaian's sandbox on Stellar testnet, which settles in Circle's testnet USDC, so vault savings can only be spent in mock mode.",
   "Before you sign a Gaian payment, StackUp's server checks that the transaction pays exactly that order from your account on testnet. Gaian account links have no login, so wallet ownership isn't proven when a verification link is requested.",
+  "Safe Pay escrows are Trustless Work contracts on testnet, not StackUp's. StackUp checks every transaction Trustless Work prepares before you sign it, and reads each escrow's state from the chain. They use Circle's testnet USDC from your wallet (not vault savings), and Trustless Work keeps a 0.3% fee on release. When Trustless Work's API is down, new escrow steps pause; escrows already on Stellar are unaffected.",
   "Only USD, EUR and CHF amounts use live rates, read from Reflector's price oracles on Stellar testnet. Reflector has no PHP, VND or AED feed, so those are fixed rates labelled \"demo rate\", and so is any rate when the oracle can't be reached. Rates are for display only; the contracts never use them.",
   "The Stellar RPC node keeps only about 7 days of events, so older activity drops out of feeds and certificates; keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage.",
   "A Proof of Savings certificate proves what the contracts recorded. It doesn't prove identity or creditworthiness.",
@@ -106,6 +107,7 @@ const CONTRACTS = [
   { label: "Test USDC token", id: TOKEN_CONTRACT_ID },
   { label: "Reflector oracle · XLM & USDC prices (read-only)", id: REFLECTOR_FEEDS.crypto },
   { label: "Reflector oracle · EUR & CHF rates (read-only)", id: REFLECTOR_FEEDS.fx },
+  { label: "Trustless Work escrow deployer (Safe Pay)", id: TRUSTLESS_WORK_DEPLOYER },
 ].filter((c) => c.id);
 
 export default function Trust() {

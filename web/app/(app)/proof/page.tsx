@@ -10,7 +10,7 @@ import { UseCases } from "@/components/certificate";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/misc";
-import { PERSONAS } from "@/lib/config";
+import { SAVER_PERSONAS } from "@/lib/config";
 import { useMyVaults } from "@/lib/queries";
 import { useMe } from "@/lib/store";
 
@@ -72,7 +72,7 @@ export default function ProofIndexPage() {
             </div>
           </Field>
           <div className="flex flex-wrap gap-2">
-            {PERSONAS.filter((p) => p.id !== "admin" && p.address && p.address !== me.address).map((p) => (
+            {SAVER_PERSONAS.filter((p) => p.address && p.address !== me.address).map((p) => (
               <Link key={p.id} href={`/proof/member/${p.address}`} className="rounded-full border border-line-strong px-3 py-1.5 text-small font-semibold hover:bg-surface-2">
                 {p.name} {p.flag}
               </Link>
