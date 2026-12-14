@@ -86,7 +86,8 @@ export const VaultError = {
   13 : { message: "NotApproved" },
   14 : { message: "EmergencyAlreadyApproved" },
   15 : { message: "NoGuardians" },
-  16 : { message: "ReasonTooLong" }
+  16 : { message: "ReasonTooLong" },
+  17 : { message: "EmergencyNotRequested" }
 }
 
 /**

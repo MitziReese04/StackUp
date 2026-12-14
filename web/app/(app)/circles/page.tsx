@@ -6,7 +6,7 @@ import { CircleCard } from "@/components/cards";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { CardSkeleton } from "@/components/ui/misc";
-import { useNow } from "@/lib/circle-utils";
+import { isOpen, useNow } from "@/lib/circle-utils";
 import { CircleStatus, useMyCircles } from "@/lib/queries";
 import { useMe } from "@/lib/store";
 
@@ -14,8 +14,9 @@ export default function CirclesPage() {
   const me = useMe()!;
   const now = useNow();
   const { data, isLoading, isError, refetch } = useMyCircles(me.address);
-  const active = (data ?? []).filter((b) => b.circle.status !== CircleStatus.Finished);
+  const active = (data ?? []).filter((b) => isOpen(b.circle.status));
   const done = (data ?? []).filter((b) => b.circle.status === CircleStatus.Finished);
+  const cancelled = (data ?? []).filter((b) => b.circle.status === CircleStatus.Cancelled);
 
   return (
     <div className="space-y-6">
@@ -64,6 +65,16 @@ export default function CirclesPage() {
               <h2 className="mb-3 text-h3 font-semibold text-heading">Completed</h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {done.map((b) => (
+                  <CircleCard key={b.circle.id} b={b} now={now} />
+                ))}
+              </div>
+            </section>
+          )}
+          {cancelled.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-h3 font-semibold text-heading">Cancelled</h2>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {cancelled.map((b) => (
                   <CircleCard key={b.circle.id} b={b} now={now} />
                 ))}
               </div>

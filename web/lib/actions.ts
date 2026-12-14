@@ -63,6 +63,20 @@ export const circleActions = {
     };
   },
 
+  cancel(c: CircleInfo): TxOptions<number> {
+    return {
+      title: `Cancel ${c.name}`,
+      kind: "circle",
+      action: async (h) => {
+        const { result } = await h.send(() => circleClient(h.address).cancel_circle({ circle_id: c.id, caller: h.address }));
+        return result;
+      },
+      successTitle: "Circle cancelled",
+      successText: (n: number) =>
+        n === 0 ? "Nobody had joined yet, so there was no collateral to return." : `Collateral returned to ${n} ${n === 1 ? "member" : "members"}.`,
+    };
+  },
+
   create(args: {
     name: string;
     contribution: bigint;

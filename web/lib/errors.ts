@@ -18,6 +18,8 @@ export const CIRCLE_ERRORS: Record<number, string> = {
   15: "Collateral was used to cover a missed payment, so there's nothing to return.",
   16: "You've already claimed your collateral.",
   17: "There's no collateral left to claim.",
+  18: "Only the person who created this circle can cancel it.",
+  19: "You need to be one of the circle's members to create it.",
 };
 
 export const VAULT_ERRORS: Record<number, string> = {

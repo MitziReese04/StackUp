@@ -157,6 +157,10 @@ const FAQ: FaqItem[] = [
     a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot. The member is marked as defaulted on their public record and doesn't get collateral back. Collateral covers one missed round in full, so choose people you'd at least trust that far.",
   },
   {
+    q: "What if someone never joins my circle?",
+    a: "A circle only starts once every member has joined. If someone never does, whoever created the circle can cancel it before it starts. Everyone who already joined gets their collateral back right away, and nobody loses anything.",
+  },
+  {
     q: "Can the StackUp team take or freeze my savings?",
     a: (
       <>

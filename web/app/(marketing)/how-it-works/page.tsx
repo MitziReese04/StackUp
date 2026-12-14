@@ -33,12 +33,12 @@ const CIRCLE_STAGES = [
   {
     icon: Users,
     title: "Create",
-    text: "Name the circle, set the contribution and round length, and put 2 to 12 members in payout order.",
+    text: "Name the circle, set the contribution and round length, and put 2 to 12 members in payout order, including yourself.",
   },
   {
     icon: UserPlus,
     title: "Join",
-    text: "Each member joins by locking one contribution as collateral. The circle starts when the last person joins.",
+    text: "Each member joins by locking one contribution as collateral. The circle starts when the last person joins. If someone never joins, the creator can cancel and everyone who joined gets their collateral back.",
   },
   {
     icon: Coins,
@@ -96,6 +96,7 @@ const CIRCLE_FNS = [
   ["contribute", "Pay this round's contribution, once per round."],
   ["payout", "Anyone can call it once everyone paid or the deadline passed."],
   ["claim_collateral", "Refund collateral after the circle finishes, if you never defaulted."],
+  ["cancel_circle", "Creator only, before the circle starts. Refunds everyone who joined."],
 ];
 
 const VAULT_FNS = [
