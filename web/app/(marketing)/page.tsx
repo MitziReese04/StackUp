@@ -63,7 +63,7 @@ const FEATURES = [
     points: [
       "Anyone can trigger the payout when everyone has paid or time is up",
       "Missed payments are covered by that member's collateral",
-      "Collateral comes back at the end for everyone who never missed a round",
+      "Collateral comes back at the end for everyone who doesn't owe the circle",
     ],
     href: "/circles",
     cta: "Open Barkada Circle",
@@ -154,7 +154,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "What happens if someone in my circle stops paying?",
-    a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot. The member is marked as defaulted on their public record and doesn't get collateral back. Collateral covers one missed round in full. If the same member keeps missing rounds, later pots are smaller, so choose people you'd at least trust that far.",
+    a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot, and the miss goes on the member's public record. When that member's own turn comes, their pot tops their collateral back up first. If they keep missing with no collateral left, later pots are short and the member owes the difference: their own pot pays it off first, and they can't claim anything back until it's repaid. Repaid debt goes to the members whose pots were short. If someone takes the pot and never pays again, the others share whatever is recovered, so choose people you'd at least trust that far.",
   },
   {
     q: "What if someone never joins my circle?",

@@ -51,15 +51,44 @@ export const circleActions = {
     };
   },
 
-  claim(c: CircleInfo, amount: bigint): TxOptions {
+  claim(c: CircleInfo, parts: { collateral: bigint; share: bigint }): TxOptions {
+    const caption =
+      parts.collateral > BigInt(0) && parts.share > BigInt(0)
+        ? `Collateral ${formatUnits(parts.collateral)} + shortfall share ${formatUnits(parts.share)}`
+        : parts.share > BigInt(0)
+          ? "Your share of recovered shortfall"
+          : "Collateral returned";
     return {
-      title: "Claim your collateral",
+      title: parts.collateral > BigInt(0) ? "Claim your collateral" : "Claim your shortfall share",
       kind: "circle",
-      amount: { units: amount, tone: "gold", caption: "Collateral returned" },
+      amount: { units: parts.collateral + parts.share, tone: "gold", caption },
       action: (h) =>
         h.send(() => circleClient(h.address).claim_collateral({ circle_id: c.id, member: h.address })),
-      successTitle: "Collateral returned",
-      successText: `You completed ${c.name} without missing a payment. 💚`,
+      successTitle: parts.collateral > BigInt(0) ? "Collateral returned" : "Shortfall share received",
+      successText:
+        parts.share > BigInt(0)
+          ? `Includes ${formatUnits(parts.share)} ${T} recovered from members who missed rounds. 💚`
+          : `${c.name} is complete. 💚`,
+    };
+  },
+
+  repay(c: CircleInfo, parts: { debt: bigint; refill: bigint }): TxOptions {
+    const caption =
+      parts.debt > BigInt(0) && parts.refill > BigInt(0)
+        ? `Debt ${formatUnits(parts.debt)} + collateral top-up ${formatUnits(parts.refill)}`
+        : parts.debt > BigInt(0)
+          ? "Missed contributions you owe"
+          : "Collateral top-up";
+    return {
+      title: parts.debt > BigInt(0) ? `Repay ${c.name}` : `Top up collateral · ${c.name}`,
+      kind: "circle",
+      amount: { units: parts.debt + parts.refill, caption },
+      action: (h) => h.send(() => circleClient(h.address).repay({ circle_id: c.id, member: h.address })),
+      successTitle: parts.debt > BigInt(0) ? "Debt repaid" : "Collateral topped up",
+      successText:
+        parts.debt > BigInt(0)
+          ? "It goes to the members whose pots were short. You can claim your collateral again at the end."
+          : "Your collateral covers a missed round again.",
     };
   },
 

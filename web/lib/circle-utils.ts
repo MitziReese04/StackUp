@@ -68,6 +68,52 @@ export function canPayout(b: CircleBundle, now: number): PayoutCheck {
   };
 }
 
+export interface MemberMoney {
+  /** Missed contributions collateral didn't cover. */
+  debt: bigint;
+  /** Collateral still missing to get back to one contribution (only while Active). */
+  refill: bigint;
+  /** What `repay` would take from the member right now. */
+  repay: bigint;
+  /** Unclaimed collateral. */
+  collateral: bigint;
+  /** Shortfall-pool share the member can claim now (only once Finished). */
+  share: bigint;
+  /** What `claim_collateral` would pay right now (0 while the member has debt). */
+  claimable: bigint;
+  /** Rounds this member never paid (covered by collateral or turned into debt). */
+  missed: number;
+}
+
+/** Mirrors the contract's debt, repay and claim rules for one member. Null if they never joined. */
+export function memberMoney(b: CircleBundle, address: string): MemberMoney | null {
+  const { circle: c } = b;
+  const m = b.members[address];
+  if (!m?.joined) return null;
+  const zero = BigInt(0);
+  const active = c.status === CircleStatus.Active;
+  const finished = c.status === CircleStatus.Finished;
+  const refill = active && c.contribution > m.collateral_left ? c.contribution - m.collateral_left : zero;
+  const collateral = m.collateral_claimed ? zero : m.collateral_left;
+  let share = zero;
+  if (finished && c.total_short > zero && m.pot_short > zero) {
+    const pro = (c.shortfall_received * m.pot_short) / c.total_short;
+    const entitled = pro < m.pot_short ? pro : m.pot_short;
+    share = entitled > m.shortfall_claimed ? entitled - m.shortfall_claimed : zero;
+  }
+  const completed = finished ? c.members.length : active ? c.round : 0;
+  const paid = Number(m.total_contributed / c.contribution) - (active && m.paid_this_round ? 1 : 0);
+  return {
+    debt: m.debt,
+    refill,
+    repay: m.debt + refill,
+    collateral,
+    share,
+    claimable: finished && m.debt === zero ? collateral + share : zero,
+    missed: Math.max(0, completed - paid),
+  };
+}
+
 /** Forming or Active: the circle still needs something from its members. */
 export function isOpen(status: CircleStatus): boolean {
   return status === CircleStatus.Forming || status === CircleStatus.Active;
