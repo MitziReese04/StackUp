@@ -9,7 +9,32 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 - **Proof of Savings.** Every vault and member gets a public certificate, built only from on-chain state and events. There is no database.
 - **Spend.** Scan a QR Ph or VietQR code and pay in pesos or đồng straight from your USDC, through the Gaian adapter (mock mode by default).
 
-> ⚠️ This is a testnet demo and uses no real money. The persona signing route refuses to run on any network except testnet.
+> ⚠️ **Testnet prototype. Unaudited. Not for real money.** The persona signing route refuses to run on any network except testnet.
+
+### What's real vs mocked
+
+| Part | Status | Details |
+|---|---|---|
+| Circle contract | **Real**, deployed on testnet | [`CBH4Y3…PJKO`](https://stellar.expert/explorer/testnet/contract/CBH4Y3LRFEY6UPOMKSZPRKPFLNZAALUGHOCUOF6T6TGT7ZSUZEHOPJKO) |
+| Vault contract | **Real**, deployed on testnet | [`CB5KL4…CQDN`](https://stellar.expert/explorer/testnet/contract/CB5KL4C6ZDISEYUX34Q56YXBZRDTIZ7OXDOZK2G6CBFEVQQC4TGFCQDN) |
+| USDC | **Test token** | A Stellar asset issued by the StackUp admin account ([`GC4EAR…7FPS`](https://stellar.expert/explorer/testnet/account/GC4EARUOMPX5FQKJ5OOFW3X744Q4FBP5EMLWFLAKIUEUDUKFZAGA7FPS)), wrapped as a Soroban token ([`CBWQCY…M3RR`](https://stellar.expert/explorer/testnet/contract/CBWQCYU7IUGFPMG6OKBYPZER52J4CRRA7R6XW4AAMEWWVKBHW3GXM3RR)). It is not Circle's USDC and has no real value. |
+| Wallet signing | **Real** | Stellar Wallets Kit (Freighter, xBull, …) signs real testnet transactions. |
+| Persona demo signer | **Demo shortcut** | `/api/demo/sign` signs as Alice, Bob, Carol, Dave or Admin with keys held on the server, so a demo needs no wallet. Testnet only. |
+| Proof of Savings | **Real on-chain data** | Balances, deposits and member records are read from contract storage; history and charts come from contract events through Soroban RPC. There is no database. |
+| Gaian (Spend) | **Mock by default** | In mock mode the USDC transfer on-chain is real but the peso/đồng bank payout is simulated. Live mode needs Gaian API credentials. |
+
+These IDs are the current deployment in `web/.env.local`; `REDEPLOY=1 ./scripts/setup.sh` creates new ones. The app's `/trust` page always links the live addresses.
+
+### How StackUp is different
+
+Other Stellar savings projects, such as Chancha+, Vaquita, PigFi and RemitLend, each focus on part of the problem. StackUp combines four pieces in one app:
+
+1. **A paluwagan circle** with collateral, debt tracking and repayment, enforced by a contract.
+2. **Remittance straight into a locked goal**: family abroad sends USDC directly into a vault with a memo.
+3. **Guardian-approved emergency access**: two of three guardians can unlock one penalty-free withdrawal.
+4. **A verifiable savings record**: a public certificate anyone can check against the chain.
+
+A certificate proves what the contracts recorded. It does not prove identity or creditworthiness.
 
 ---
 
@@ -24,7 +49,8 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 - [Gaian adapter](#gaian-adapter)
 - [Design system — StackUp Green](#design-system--stackup-green)
 - [Screenshots](#screenshots)
-- [3-minute demo script](#3-minute-demo-script)
+- [3-minute demo script](docs/demo-script.md) (separate doc)
+- [Known limits](#known-limits)
 - [Security notes](#security-notes)
 - [Windows notes](#windows-notes)
 - [Troubleshooting](#troubleshooting)
@@ -122,7 +148,7 @@ web/
 ## Quick start
 
 ```bash
-# 1. Contracts: unit tests (19 tests)
+# 1. Contracts: unit tests (29 tests)
 cd contracts && cargo test && cd ..
 
 # 2. Testnet: identities, deploy, test USDC, bindings, web/.env.local
@@ -156,7 +182,7 @@ npm run dev            # http://localhost:3000
 **Checks:**
 
 ```bash
-cd contracts && cargo test                     # 19 passed (11 circle + 8 vault)
+cd contracts && cargo test                     # 29 passed (21 circle + 8 vault)
 cd web && npm run lint && npm run build        # 0 errors
 ```
 
@@ -203,16 +229,19 @@ The shared rules for both contracts:
 | `create_circle(creator, token, name, contribution, period_secs, members) -> u32` | creator | Creates a *Forming* circle. The creator must be in `members` (2–12, unique), otherwise `CreatorNotMember`. Requires `contribution > 0`, `period_secs ≥ 30` and `name` of 1–48 chars. The member order is the payout order. |
 | `join(circle_id, member)` | member | Locks collateral equal to **one contribution**. Once everyone has joined, the circle becomes *Active* and round 1's deadline starts. |
 | `contribute(circle_id, member)` | member | Pays this round's contribution into the pot. It is *on time* if made before the deadline, otherwise *late*. Late payments are still accepted until payout. |
-| `payout(circle_id)` | anyone | Allowed once everyone has paid, or after the deadline. Anyone who hasn't paid is covered from their collateral and marked **defaulted**. The pot goes to this round's recipient. After the last round the circle is *Finished*. |
-| `claim_collateral(circle_id, member)` | member | After *Finished*, returns any collateral that wasn't used. |
+| `payout(circle_id)` | anyone | Allowed once everyone has paid, or after the deadline. Anyone who hasn't paid is covered from their collateral and marked **defaulted**; whatever collateral can't cover becomes their **debt**, and the round records its real pot and shortfall. The recipient's pot first pays off their own debt (into the circle's shortfall pool), then refills their collateral to one contribution; they receive the rest. After the last round the circle is *Finished*. |
+| `claim_collateral(circle_id, member) -> i128` | member | After *Finished*, for members with no debt (`OutstandingDebt` otherwise): returns remaining collateral plus a pro-rata share of the shortfall pool for members whose pots were short. Can be called again if late repayments grow the pool. |
+| `repay(circle_id, member) -> i128` | member | Pays off all debt into the shortfall pool and, while *Active*, tops collateral back up to one contribution (`NothingToRepay` if there's nothing to pay). |
 | `cancel_circle(circle_id, caller) -> u32` | creator | Only while *Forming*, only by the creator (`NotCreator` otherwise). Refunds the collateral of every member who joined, sets the status to *Cancelled* and returns how many members were refunded. Use it when someone never joins. |
 | `get_circle`, `get_member`, `get_payouts`, `circles_of`, `circle_count` | — | Views. |
 
-**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`, `collateral_refunded` (one per refunded member), `circle_cancelled`.
+**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`, `collateral_refunded` (one per refunded member), `circle_cancelled`, `debt_settled`, `collateral_refilled`, `repaid`, `shortfall_claimed`. `defaulted` carries `covered` and `uncovered`; `payout` carries what the recipient received (`amount`), the gross `pot` and the `shortfall`.
 
 **Statuses:** `0` Forming · `1` Active · `2` Finished · `3` Cancelled.
 
-**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim · `18` NotCreator · `19` CreatorNotMember.
+**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim · `18` NotCreator · `19` CreatorNotMember · `20` NothingToRepay · `21` OutstandingDebt. (`15` is no longer emitted: debt, not default history, now blocks claims.)
+
+**Debts and shortfalls.** The contract keeps `token balance = unclaimed collateral + this round's pot + shortfall pool` at all times; the default-handling tests check it after every step. A one-time covered miss ends at net zero for the member (their own pot refills the collateral) but stays on their public record. Full design and worked examples: [docs/design/default-handling.md](docs/design/default-handling.md).
 
 ### `stackup-vault`
 
@@ -232,12 +261,12 @@ The shared rules for both contracts:
 
 ### Tests
 
-19 unit tests: 11 for the circle contract (`contracts/circle/src/test.rs`) and 8 for the vault contract (`contracts/vault/src/test.rs`).
+29 unit tests: 21 for the circle contract (`contracts/circle/src/test.rs`) and 8 for the vault contract (`contracts/vault/src/test.rs`).
 
 | # | Test | Contract |
 |---|---|---|
 | 1 | `full_circle_no_defaults`: every member receives the pot once and all collateral is returned | circle |
-| 2 | `missed_payment_is_covered_by_collateral`: the member is marked defaulted, everyone else is paid in full | circle |
+| 2 | `missed_payment_is_covered_by_collateral`: the recipient still gets the full pot; the missed member's own pot later refills their collateral, so they end at net 0 | circle |
 | 3 | `late_contribution_counts_as_late`: a contribution after the deadline counts as late | circle |
 | 4 | `payout_before_deadline_requires_everyone` | circle |
 | 5 | `invalid_inputs_and_errors`: invalid inputs return typed errors | circle |
@@ -247,14 +276,24 @@ The shared rules for both contracts:
 | 9 | `only_creator_can_cancel`: only the creator, and only with their signature | circle |
 | 10 | `cannot_cancel_once_active` | circle |
 | 11 | `creator_must_be_a_member` | circle |
-| 12 | `deposits_and_withdraw_after_unlock`: deposits from several people, then a withdrawal after unlock | vault |
-| 13 | `early_withdraw_pays_penalty`: the penalty goes to the charity address | vault |
-| 14 | `guardian_emergency_two_of_three`: 2-of-3 approval unlocks one penalty-free withdrawal, then the vault locks again; revoke works | vault |
-| 15 | `invalid_inputs`: invalid inputs return typed errors | vault |
-| 16 | `actions_require_auth`: actions fail without the right signer | vault |
-| 17 | `approve_requires_emergency_request`: guardians can't approve an emergency the owner never requested | vault |
-| 18 | `emergency_covers_one_early_withdraw`: one approval covers exactly one early withdrawal; a new request needs fresh approvals | vault |
-| 19 | `withdraw_after_unlock_keeps_emergency_state`: after unlock, withdrawals don't consume an approved emergency | vault |
+| 12 | `default_after_payout_with_collateral_exhausted`: misses after receiving become debt, later pots are recorded as short, claims are blocked until the debt is repaid, then short members are made whole | circle |
+| 13 | `multiple_defaults_in_one_round`: two misses in one round: one covered, one uncovered; the recipient's pot settles their debt and refills collateral | circle |
+| 14 | `own_round_miss_is_refilled`: missing your own round: collateral covers it, then your pot refills it | circle |
+| 15 | `repay_settles_debt_and_refills_collateral`: repay while active pays debt and refills collateral; `NothingToRepay`; signature required | circle |
+| 16 | `recipient_pot_settles_debt_then_refills`: pot → debt → collateral → recipient, in that order | circle |
+| 17 | `pot_smaller_than_debt_pays_nothing`: a recipient whose debt exceeds their pot receives nothing | circle |
+| 18 | `shortfall_shared_pro_rata`: repaid shortfall goes to short members; claim order doesn't matter | circle |
+| 19 | `partial_recovery_is_split_by_shortfall`: when only part of the shortfall is recovered, it's split by how short each pot was; only rounding dust stays | circle |
+| 20 | `no_double_counting`: no double payouts, claims or repays; pool = received − claimed | circle |
+| 21 | `conservation_across_full_circle`: balance = collateral + pot + pool after every step; nothing created or lost | circle |
+| 22 | `deposits_and_withdraw_after_unlock`: deposits from several people, then a withdrawal after unlock | vault |
+| 23 | `early_withdraw_pays_penalty`: the penalty goes to the charity address | vault |
+| 24 | `guardian_emergency_two_of_three`: 2-of-3 approval unlocks one penalty-free withdrawal, then the vault locks again; revoke works | vault |
+| 25 | `invalid_inputs`: invalid inputs return typed errors | vault |
+| 26 | `actions_require_auth`: actions fail without the right signer | vault |
+| 27 | `approve_requires_emergency_request`: guardians can't approve an emergency the owner never requested | vault |
+| 28 | `emergency_covers_one_early_withdraw`: one approval covers exactly one early withdrawal; a new request needs fresh approvals | vault |
+| 29 | `withdraw_after_unlock_keeps_emergency_state`: after unlock, withdrawals don't consume an approved emergency | vault |
 
 ---
 
@@ -268,12 +307,12 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | `/how-it-works` | Every circle and vault rule in plain words, the Gaian flow, and a contract-function reference for developers |
 | `/trust` | What the contracts guarantee, the live contract addresses with stellar.expert links, the test suite, and known limits |
 | `/about` | The savings traditions StackUp builds on, its principles, and "Try as …" buttons for each demo persona |
-| `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity: your money plus milestones of your circles (created, joined, started, finished, cancelled) and guardian requests |
-| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim, cancel while forming (creator), Activity tab with the circle's full event history |
+| `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity: your money plus milestones of your circles (created, joined, started, finished, cancelled) and guardian requests; alerts to pay, pay out, repay debt and claim |
+| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim (collateral plus any shortfall share), repay or top up collateral with a confirm step, debt and short pots shown per member and per round, cancel while forming (creator), Activity tab with the circle's full event history |
 | `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring with 25/50/75/100% milestone markers (with USDC amounts) and a one-time celebration when the goal is reached, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes), *Share with family* panel with QR code and link (`/vaults/[id]#share`) |
 | `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency. If your only vaults are your own, it explains why and links to each vault's share panel |
 | `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC, track the order |
-| `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print. Verified history includes circle joins and completed circles, and guardian-approved emergency withdrawals |
+| `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print. Verified history includes circle joins, missed rounds, repayments and completed circles, and guardian-approved emergency withdrawals. Member certificates always show a payment record (on time · late · missed) and any outstanding debt, read from contract storage |
 
 **Personas.** Use the switcher at the top right:
 
@@ -367,13 +406,17 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 
 ![Landing page](docs/screenshots/landing-desktop.png)
 
-**Home (Alice):** total saved, savings chart, "your turn" alerts, and your circles and vaults.
+**Home (Alice):** total saved, savings chart, "your turn" alerts (pay, pay out, repay debt, claim), and your circles and vaults.
 
 ![Home dashboard](docs/screenshots/home-desktop.png)
 
-**Circle (Alice):** the live circle ring with round status, payout recipient and actions.
+**Circle (Alice):** the live circle ring with round status, missed rounds, and the recipient's expected payout ("up to 200, 100 if paid out now") when misses or a collateral refill will reduce the pot.
 
 ![Circle ring with countdown](docs/screenshots/circle-desktop.png)
+
+**Circle debt (Alice):** Alice owes 50 USDC for a missed round her collateral couldn't cover. The "You owe" panel offers Repay (debt plus collateral top-up), her stats show what she owes, and the Members tab shows the Owes and Pot short chips.
+
+![Circle debt panel and members](docs/screenshots/circle-debt-desktop.png)
 
 **Vault (Alice):** progress ring, milestone markers, lock status and guardians.
 
@@ -395,6 +438,10 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 
 ![Proof of Savings certificate](docs/screenshots/proof-desktop.png)
 
+**Member certificate (Alice):** the payment record shows outstanding debt and on-time, late and missed payments across all her circles, read from contract storage; the verified history lists missed rounds.
+
+![Member certificate with payment record](docs/screenshots/proof-member-desktop.png)
+
 **Trust & security:** what the contracts guarantee.
 
 ![Trust page](docs/screenshots/trust-desktop.png)
@@ -408,6 +455,17 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 | Home · dark | Vault · dark |
 |---|---|
 | <img src="docs/screenshots/home-dark.png" alt="Home in dark mode" width="420"> | <img src="docs/screenshots/vault-dark.png" alt="Vault in dark mode" width="420"> |
+
+---
+
+## Known limits
+
+- Testnet only, with a test USDC token. Nothing here has real value.
+- The contracts are tested (29 unit tests) but have not had an independent security audit.
+- Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated.
+- Collateral covers one missed round per member. Further misses become debt that the member's own pot pays off first, or that they repay. A member who has already received the pot and never repays leaves later recipients short; they share whatever is recovered.
+- **Event history is limited.** The Soroban RPC node keeps only about 7 days of events, so older activity drops out of feeds, charts and certificates. Keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage and are never lost.
+- Memos on vault deposits are stored publicly on-chain.
 
 ---
 

@@ -146,6 +146,7 @@ export default function SendToVaultPage() {
                 </button>
               ))}
             </div>
+            <p className="text-small text-muted">Memos are stored publicly on-chain. Don&apos;t include private information.</p>
           </Field>
 
           <div className="rounded-[14px] bg-surface-2 p-4">

@@ -4,7 +4,8 @@ import type { TxOptions } from "@/components/tx-sheet";
 import { TOKEN_CONTRACT_ID } from "./config";
 import { formatUnits } from "./format";
 import { payoutConfetti } from "./confetti";
-import type { CircleInfo, VaultInfo } from "./queries";
+import { payoutBreakdown, payoutPreview } from "./circle-utils";
+import type { CircleBundle, CircleInfo, PayoutRecord, VaultInfo } from "./queries";
 import { circleClient, vaultClient } from "./stellar";
 
 const T = "USDC";
@@ -35,15 +36,59 @@ export const circleActions = {
     };
   },
 
-  payout(c: CircleInfo, recipientName: string): TxOptions {
-    const pot = c.contribution * BigInt(c.members.length);
+  payout(b: CircleBundle, recipientName: string): TxOptions<PayoutRecord | null> {
+    const c = b.circle;
+    const p = payoutPreview(b);
+    const fmt = (u: bigint) => formatUnits(u);
     return {
       title: `Pay out round ${c.round + 1}`,
       kind: "circle",
-      amount: { units: pot, tone: "gold", caption: `Pot for ${recipientName}` },
-      action: (h) => h.send(() => circleClient(h.address).payout({ circle_id: c.id })),
-      successTitle: `🎉 ${recipientName} received the pot`,
-      successText: "Anyone who missed a payment was covered by their collateral.",
+      amount: p
+        ? {
+            units: p.net,
+            tone: "gold",
+            caption:
+              p.net === p.full
+                ? `Pot for ${recipientName}`
+                : `Expected for ${recipientName} · ${payoutBreakdown(p, fmt)}`,
+          }
+        : undefined,
+      action: async (h) => {
+        await h.send(() => circleClient(h.address).payout({ circle_id: c.id }));
+        // Read back what the contract actually recorded for this round.
+        const list = await circleClient(h.address)
+          .get_payouts({ circle_id: c.id })
+          .then((r) => r.result)
+          .catch(() => [] as PayoutRecord[]);
+        return list.find((x) => x.round === c.round) ?? null;
+      },
+      successAmount: (r) =>
+        r && {
+          units: r.net,
+          tone: "gold",
+          caption:
+            r.net === r.amount && r.shortfall === BigInt(0)
+              ? `Pot for ${recipientName}`
+              : `Received by ${recipientName} · ${payoutBreakdown(
+                  { gross: r.amount, shortfall: r.shortfall, debtSettled: r.debt_settled, refilled: r.refilled, net: r.net },
+                  fmt,
+                )}`,
+        },
+      successTitle: (r) => `🎉 ${recipientName} received ${r ? `${fmt(r.net)} ${T}` : "the pot"}`,
+      successText: (r) => {
+        if (!r) return "The payout went through.";
+        const parts: string[] = [];
+        if (r.defaults === 0) parts.push("Everyone paid in full.");
+        else if (r.shortfall === BigInt(0))
+          parts.push(`${r.defaults} missed ${r.defaults === 1 ? "payment was" : "payments were"} covered by collateral.`);
+        else parts.push(`${r.defaults} missed ${r.defaults === 1 ? "payment" : "payments"}; collateral couldn't cover all of it, so the pot was ${fmt(r.shortfall)} ${T} short.`);
+        const kept = r.debt_settled + r.refilled;
+        if (kept > BigInt(0)) {
+          const what = [r.debt_settled > BigInt(0) ? `${fmt(r.debt_settled)} paid off debt` : "", r.refilled > BigInt(0) ? `${fmt(r.refilled)} refilled collateral` : ""].filter(Boolean).join(" and ");
+          parts.push(`From the ${fmt(r.amount)} ${T} pot, ${what} first.`);
+        }
+        return parts.join(" ");
+      },
       // The circle page celebrates payouts itself (also those triggered by others).
       onSuccess: () => {
         if (!window.location.pathname.startsWith(`/circles/${c.id}`)) payoutConfetti();
@@ -51,15 +96,44 @@ export const circleActions = {
     };
   },
 
-  claim(c: CircleInfo, amount: bigint): TxOptions {
+  claim(c: CircleInfo, parts: { collateral: bigint; share: bigint }): TxOptions {
+    const caption =
+      parts.collateral > BigInt(0) && parts.share > BigInt(0)
+        ? `Collateral ${formatUnits(parts.collateral)} + shortfall share ${formatUnits(parts.share)}`
+        : parts.share > BigInt(0)
+          ? "Your share of recovered shortfall"
+          : "Collateral returned";
     return {
-      title: "Claim your collateral",
+      title: parts.collateral > BigInt(0) ? "Claim your collateral" : "Claim your shortfall share",
       kind: "circle",
-      amount: { units: amount, tone: "gold", caption: "Collateral returned" },
+      amount: { units: parts.collateral + parts.share, tone: "gold", caption },
       action: (h) =>
         h.send(() => circleClient(h.address).claim_collateral({ circle_id: c.id, member: h.address })),
-      successTitle: "Collateral returned",
-      successText: `You completed ${c.name} without missing a payment. 💚`,
+      successTitle: parts.collateral > BigInt(0) ? "Collateral returned" : "Shortfall share received",
+      successText:
+        parts.share > BigInt(0)
+          ? `Includes ${formatUnits(parts.share)} ${T} recovered from members who missed rounds. 💚`
+          : `${c.name} is complete. 💚`,
+    };
+  },
+
+  repay(c: CircleInfo, parts: { debt: bigint; refill: bigint }): TxOptions {
+    const caption =
+      parts.debt > BigInt(0) && parts.refill > BigInt(0)
+        ? `Debt ${formatUnits(parts.debt)} + collateral top-up ${formatUnits(parts.refill)}`
+        : parts.debt > BigInt(0)
+          ? "Missed contributions you owe"
+          : "Collateral top-up";
+    return {
+      title: parts.debt > BigInt(0) ? `Repay ${c.name}` : `Top up collateral · ${c.name}`,
+      kind: "circle",
+      amount: { units: parts.debt + parts.refill, caption },
+      action: (h) => h.send(() => circleClient(h.address).repay({ circle_id: c.id, member: h.address })),
+      successTitle: parts.debt > BigInt(0) ? "Debt repaid" : "Collateral topped up",
+      successText:
+        parts.debt > BigInt(0)
+          ? "It goes to the members whose pots were short. You can claim your collateral again at the end."
+          : "Your collateral covers a missed round again.",
     };
   },
 

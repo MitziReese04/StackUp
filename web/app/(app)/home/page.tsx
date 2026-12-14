@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Coins, Crown, HandCoins, Plus, ShieldCheck, UserPlus } from "lucide-react";
+import { Clock, Coins, Crown, HandCoins, Plus, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import { Area, AreaChart, ResponsiveContainer } from "recharts";
@@ -12,9 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
 import { CardSkeleton, Skeleton } from "@/components/ui/misc";
 import { circleActions, vaultActions } from "@/lib/actions";
-import { canPayout, useNow } from "@/lib/circle-utils";
+import { canPayout, memberMoney, useNow } from "@/lib/circle-utils";
 import { knownName } from "@/lib/config";
-import { formatCountdown, shortAddress } from "@/lib/format";
+import { formatCountdown, formatUnits, shortAddress } from "@/lib/format";
 import { CircleStatus, useAllVaults, useEvents, useMyCircles, useMyVaults } from "@/lib/queries";
 import { formatLocal } from "@/lib/rates";
 import { activityFor } from "@/lib/activity";
@@ -102,7 +102,7 @@ export default function HomePage() {
               title={`${c.name} #${c.id}: pot is ready for ${rec === me.address ? "you" : nameOf(rec)}`}
               text="Anyone can trigger the payout once the round is complete."
               action={
-                <Button size="sm" variant="gold" disabled={busy} onClick={() => run(circleActions.payout(c, nameOf(rec)))}>
+                <Button size="sm" variant="gold" disabled={busy} onClick={() => run(circleActions.payout(b, nameOf(rec)))}>
                   Pay out
                 </Button>
               }
@@ -110,7 +110,31 @@ export default function HomePage() {
           ),
         });
       }
-      if (c.status === CircleStatus.Finished && m.joined && !m.defaulted && !m.collateral_claimed && m.collateral_left > BigInt(0)) {
+      const money = memberMoney(b, me.address);
+      if (money && money.debt > BigInt(0)) {
+        list.push({
+          key: `repay-${c.id}`,
+          node: (
+            <AlertCard
+              icon={<TriangleAlert />}
+              badge="You owe"
+              badgeTone="coral"
+              title={`Repay ${formatUnits(money.debt)} USDC to ${c.name} #${c.id}`}
+              text={
+                money.refill > BigInt(0)
+                  ? `Missed rounds your collateral couldn't cover, plus ${formatUnits(money.refill)} USDC to top your collateral back up.`
+                  : "Missed rounds your collateral couldn't cover. It goes to the members whose pots were short."
+              }
+              action={
+                <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(circleActions.repay(c, { debt: money.debt, refill: money.refill }))}>
+                  Repay
+                </Button>
+              }
+            />
+          ),
+        });
+      }
+      if (c.status === CircleStatus.Finished && money && money.claimable > BigInt(0)) {
         list.push({
           key: `claim-${c.id}`,
           node: (
@@ -118,9 +142,15 @@ export default function HomePage() {
               icon={<Coins />}
               badge="Circle complete"
               badgeTone="gold"
-              title={`Claim your collateral from ${c.name} #${c.id}`}
-              text="You never missed a payment. 💚"
-              action={<Button size="sm" disabled={busy} onClick={() => run(circleActions.claim(c, m.collateral_left))}>Claim</Button>}
+              title={`Claim ${formatUnits(money.claimable)} USDC from ${c.name} #${c.id}`}
+              text={
+                money.share > BigInt(0)
+                  ? money.collateral > BigInt(0)
+                    ? "Your collateral plus your share of repaid shortfall."
+                    : "Your share of shortfall that was repaid after the circle ended."
+                  : "Your collateral comes back now that the circle is done. 💚"
+              }
+              action={<Button size="sm" disabled={busy} onClick={() => run(circleActions.claim(c, { collateral: money.collateral, share: money.share }))}>Claim</Button>}
             />
           ),
         });

@@ -96,6 +96,8 @@ function circleRow(e: CircleChainEvent, all: ChainEvent[], r: Resolved, viewer?:
   const base = { id: e.id, time: e.time, txHash: e.txHash, href: `/circles/${e.data.circle_id}` };
   const name = r.circleName(e.data.circle_id);
   const who = (a: string) => (a === viewer ? "You" : r.nameOf(a));
+  const whose = (a: string) => (a === viewer ? "Your" : `${r.nameOf(a)}'s`);
+  const zero = BigInt(0);
   switch (e.name) {
     case "CircleCreated": {
       const by = e.data.creator ? who(e.data.creator) : "Someone";
@@ -118,12 +120,36 @@ function circleRow(e: CircleChainEvent, all: ChainEvent[], r: Resolved, viewer?:
         title: `${who(e.data.member)} paid round ${(e.data.round ?? 0) + 1}${e.data.on_time === false ? " (late)" : ""}`,
         amount: e.data.amount,
       };
-    case "Payout":
-      return { ...base, kind: "payout", title: `${who(e.data.recipient)} received the round ${(e.data.round ?? 0) + 1} pot`, amount: e.data.amount };
-    case "Defaulted": {
-      const whose = e.data.member === viewer ? "Your" : `${r.nameOf(e.data.member)}'s`;
-      return { ...base, kind: "penalty", title: `${whose} collateral covered a missed round ${(e.data.round ?? 0) + 1}`, amount: e.data.covered };
+    case "Payout": {
+      const short = (e.data.shortfall ?? zero) > zero ? ` · the pot was ${usdc(e.data.shortfall)} short` : "";
+      return { ...base, kind: "payout", title: `${who(e.data.recipient)} received the round ${(e.data.round ?? 0) + 1} pot${short}`, amount: e.data.amount };
     }
+    case "Defaulted": {
+      const covered = e.data.covered ?? zero;
+      const uncovered = e.data.uncovered ?? zero;
+      const parts = [
+        covered > zero ? `${usdc(covered)} covered by collateral` : "",
+        uncovered > zero ? `${usdc(uncovered)} added to debt` : "",
+      ].filter(Boolean);
+      return { ...base, kind: "penalty", title: `${who(e.data.member)} missed round ${(e.data.round ?? 0) + 1}${parts.length ? ` · ${parts.join(", ")}` : ""}` };
+    }
+    case "DebtSettled": {
+      const left = (e.data.debt_left ?? zero) > zero ? ` · ${usdc(e.data.debt_left)} still owed` : "";
+      return { ...base, kind: "info", title: `${whose(e.data.member)} pot paid off ${usdc(e.data.amount)} of debt${left}` };
+    }
+    case "CollateralRefilled":
+      return { ...base, kind: "info", title: `${whose(e.data.member)} pot topped collateral back up by ${usdc(e.data.amount)}` };
+    case "Repaid": {
+      const debt = e.data.debt_paid ?? zero;
+      const refill = e.data.refilled ?? zero;
+      const title =
+        debt > zero
+          ? `${who(e.data.member)} repaid ${usdc(debt)} of debt${refill > zero ? ` and topped up collateral` : ""}`
+          : `${who(e.data.member)} topped up collateral`;
+      return { ...base, kind: "contribution", title, amount: debt + refill };
+    }
+    case "ShortfallClaimed":
+      return { ...base, kind: "in", title: `${who(e.data.member)} received a share of repaid shortfall`, amount: e.data.amount };
     case "CollateralClaimed":
       return { ...base, kind: "in", title: `${who(e.data.member)} got collateral back`, amount: e.data.amount };
     case "CollateralRefunded":
@@ -139,6 +165,8 @@ function circleRow(e: CircleChainEvent, all: ChainEvent[], r: Resolved, viewer?:
       const refunds = n === 0 ? "nobody had joined yet" : `collateral returned to ${n} ${n === 1 ? "member" : "members"}`;
       return { ...base, kind: "cancel", title: `${name} was cancelled · ${refunds}` };
     }
+    default:
+      return null;
   }
 }
 
@@ -223,12 +251,19 @@ export function activityFor(address: string, events: ChainEvent[], ctx: FeedCont
       const href = `/circles/${id}`;
       const name = r.circleName(id);
       const mine = myCircles.has(id);
-      if (e.name === "Payout" && e.data.recipient === address)
-        out.push({ ...base, kind: "payout", title: `You received the ${name} pot`, amount: e.data.amount, href });
+      if (e.name === "Payout" && e.data.recipient === address) {
+        const short = (e.data.shortfall ?? BigInt(0)) > BigInt(0) ? ` · ${usdc(e.data.shortfall)} short` : "";
+        out.push({ ...base, kind: "payout", title: `You received the ${name} pot${short}`, amount: e.data.amount, href });
+      }
       else if (e.name === "Contributed" && e.data.member === address)
         out.push({ ...base, kind: "contribution", title: `You paid round ${(e.data.round ?? 0) + 1} · ${name}`, amount: e.data.amount, href });
-      else if (e.name === "Defaulted" && e.data.member === address)
-        out.push({ ...base, kind: "penalty", title: `Collateral covered a missed payment · ${name}`, amount: e.data.covered, href });
+      else if (
+        (e.name === "Defaulted" || e.name === "DebtSettled" || e.name === "CollateralRefilled" || e.name === "Repaid" || e.name === "ShortfallClaimed") &&
+        e.data.member === address
+      ) {
+        const row = circleRow(e, events, r, address);
+        if (row) out.push({ ...row, title: `${row.title} · ${name}` });
+      }
       else if (e.name === "CollateralClaimed" && e.data.member === address)
         out.push({ ...base, kind: "in", title: `Collateral returned · ${name}`, amount: e.data.amount, href });
       else if (e.name === "CollateralRefunded" && e.data.member === address)
