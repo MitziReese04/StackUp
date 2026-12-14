@@ -18,7 +18,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Tip } from "@/components/ui/misc";
 import { circleActions } from "@/lib/actions";
 import { circleActivity } from "@/lib/activity";
-import { canPayout, memberMoney, periodLabel, potSize, seatsFor, secondsLeft, statusMeta, useNow } from "@/lib/circle-utils";
+import { canPayout, memberMoney, payoutPreview, periodLabel, potSize, seatsFor, secondsLeft, statusMeta, useNow } from "@/lib/circle-utils";
 import { CIRCLE_CONTRACT_ID, EXPERT_URL, knownName } from "@/lib/config";
 import { payoutConfetti } from "@/lib/confetti";
 import { formatCountdown, formatDate, formatUnits, shortAddress, toNumber } from "@/lib/format";
@@ -159,6 +159,17 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmRepay, setConfirmRepay] = useState(false);
   const money = memberMoney(b, me.address);
+  const preview = payoutPreview(b);
+  // collateral_left is zeroed on claim, so the claimed amount comes from the CollateralClaimed event.
+  const events = useEvents();
+  const claimedCollateral = useMemo(() => {
+    let sum: bigint | null = null;
+    for (const e of events.data ?? []) {
+      if (e.contract === "circle" && e.name === "CollateralClaimed" && e.data.circle_id === c.id && e.data.member === me.address)
+        sum = (sum ?? BigInt(0)) + (e.data.amount ?? BigInt(0));
+    }
+    return sum;
+  }, [events.data, c.id, me.address]);
   const joinedCount = c.members.filter((a) => b.members[a]?.joined).length;
 
   return (
@@ -185,10 +196,28 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
       {recipient && (
         <div className="flex items-center gap-3 rounded-[14px] border border-gold-400/50 bg-gold-400/10 p-3">
           <Crown className="size-6 shrink-0 fill-gold-400 text-gold-600" />
-          <p className="text-small text-ink">
-            <strong>{recipient === me.address ? "You receive" : `${nameOf(recipient)} receives`}</strong> the{" "}
-            <span className="num font-semibold">{formatUnits(potSize(b))} USDC</span> pot this round.
-          </p>
+          <div className="text-small text-ink">
+            {preview && (preview.uncoveredMisses > 0 || preview.debtSettled > BigInt(0) || preview.refilled > BigInt(0)) ? (
+              <>
+                <p>
+                  <strong>{recipient === me.address ? "You receive" : `${nameOf(recipient)} receives`}</strong> up to{" "}
+                  <span className="num font-semibold">{formatUnits(potSize(b))} USDC</span> this round.
+                </p>
+                <p className="mt-0.5 text-ink-2">
+                  {canPayout(b, now).ok ? "If paid out now" : "If unpaid members miss"}:{" "}
+                  <span className="num font-semibold text-ink">{formatUnits(preview.net)} USDC</span>
+                  {preview.shortfall > BigInt(0) && <> · pot {formatUnits(preview.shortfall)} short</>}
+                  {preview.debtSettled > BigInt(0) && <> · {formatUnits(preview.debtSettled)} to debt</>}
+                  {preview.refilled > BigInt(0) && <> · {formatUnits(preview.refilled)} to collateral</>}
+                </p>
+              </>
+            ) : (
+              <p>
+                <strong>{recipient === me.address ? "You receive" : `${nameOf(recipient)} receives`}</strong> the{" "}
+                <span className="num font-semibold">{formatUnits(potSize(b))} USDC</span> pot this round.
+              </p>
+            )}
+          </div>
         </div>
       )}
 
@@ -323,7 +352,7 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
               variant={payout.ok ? "gold" : "secondary"}
               className="w-full"
               disabled={!payout.ok || busy}
-              onClick={() => run(circleActions.payout(c, recipient === me.address ? "You" : nameOf(recipient!)))}
+              onClick={() => run(circleActions.payout(b, recipient === me.address ? "You" : nameOf(recipient!)))}
             >
               <Crown /> Trigger payout
             </Button>
@@ -358,10 +387,13 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
               {money.share > BigInt(0) && <>your share of recovered shortfall {formatUnits(money.share)}</>}
             </p>
           </div>
-        ) : m?.collateral_claimed ? (
+        ) : m?.collateral_claimed || (m && m.shortfall_claimed > BigInt(0)) ? (
           <p className="flex gap-2 rounded-[14px] bg-primary-soft p-3 text-small text-jade-800 dark:text-jade-100">
-            <Check className="size-4" /> Collateral returned. Circle complete!
-            {m.pot_short > m.shortfall_claimed && " If late repayments come in, your shortfall share will show up here."}
+            <Check className="mt-0.5 size-4 shrink-0" />
+            <span>
+              {claimedText(claimedCollateral, m.collateral_claimed, m.shortfall_claimed)} Circle complete!
+              {m.pot_short > m.shortfall_claimed && " If late repayments come in, more of your shortfall share will show up here."}
+            </span>
           </p>
         ) : (
           <p className="flex gap-2 rounded-[14px] bg-surface-2 p-3 text-small text-ink-2">
@@ -545,6 +577,16 @@ function RulesTab({ b }: { b: CircleBundle }) {
       </details>
     </Card>
   );
+}
+
+function claimedText(collateral: bigint | null, collateralClaimed: boolean, share: bigint): string {
+  const zero = BigInt(0);
+  const coll = !collateralClaimed ? "" : collateral !== null && collateral > zero ? `${formatUnits(collateral)} USDC collateral` : collateral === null ? "your collateral" : "";
+  const sh = share > zero ? `${formatUnits(share)} USDC shortfall share` : "";
+  if (coll && sh) return `Claimed ${coll} + ${sh}.`;
+  if (coll) return collateral === null ? "Collateral returned." : `Claimed ${coll}.`;
+  if (sh) return `Claimed ${sh}.`;
+  return "Nothing left to claim.";
 }
 
 function DetailSkeleton() {
