@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
+import { toast } from "sonner";
 import { useEffect, useMemo, useState } from "react";
 import { AddressChip, useCopy } from "@/components/address";
 import { Amount, CountUp } from "@/components/amount";
@@ -35,7 +36,7 @@ import { vaultActions } from "@/lib/actions";
 import { vaultActivity } from "@/lib/activity";
 import { useNow } from "@/lib/circle-utils";
 import { EXPERT_URL, VAULT_CONTRACT_ID, knownName } from "@/lib/config";
-import { smallConfetti } from "@/lib/confetti";
+import { payoutConfetti, smallConfetti } from "@/lib/confetti";
 import { formatCountdown, formatDate, formatRelative, formatUnits, pct, shortAddress, toNumber, toUnits } from "@/lib/format";
 import { useDeposits, useEvents, useVault, type VaultInfo } from "@/lib/queries";
 import { useMe } from "@/lib/store";
@@ -52,18 +53,34 @@ export default function VaultDetailPage() {
   const { data: v, isLoading, isError } = useVault(id);
   const progress = v ? pct(toNumber(v.balance), toNumber(v.target)) : 0;
 
-  // Milestone confetti the first time each is reached (remembered per browser).
+  // Celebrate milestones once per browser. Every milestone ever reached is remembered, so a
+  // withdrawal followed by new deposits doesn't celebrate the same milestone again.
+  // 100% gets the big celebration the first time this browser sees it, even on the first visit;
+  // 25/50/75% only pop when they're reached while you've been following the vault, not on a first look.
   useEffect(() => {
     if (!v) return;
     const key = `stackup-milestones-${VAULT_CONTRACT_ID}-${v.id}`;
-    const seen: number[] = JSON.parse(localStorage.getItem(key) ?? "[]");
+    const stored = localStorage.getItem(key);
+    const seen: number[] = stored ? JSON.parse(stored) : [];
     const reached = MILESTONES.filter((m) => progress >= m);
     const fresh = reached.filter((m) => !seen.includes(m));
-    if (fresh.length) {
-      if (seen.length || reached.length < MILESTONES.length) smallConfetti();
-      localStorage.setItem(key, JSON.stringify(reached));
+    if (stored !== null && fresh.length === 0) return;
+    if (fresh.includes(100)) {
+      payoutConfetti();
+      toast(`🎉 ${v.owner === me.address ? "You reached your goal" : `${nameOf(v.owner)} reached the goal`}: ${v.icon} ${v.name}!`, {
+        description: `${formatUnits(v.target, 0)} USDC saved.`,
+      });
+    } else if (stored !== null && fresh.length) {
+      smallConfetti();
     }
-  }, [v, progress]);
+    localStorage.setItem(key, JSON.stringify([...new Set([...seen, ...reached])]));
+  }, [v, progress, me.address]);
+
+  // Links like /vaults/1#share land on the share panel once the vault has loaded.
+  const loaded = !!v;
+  useEffect(() => {
+    if (loaded && window.location.hash === "#share") document.getElementById("share")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [loaded]);
 
   if (isError)
     return (
@@ -135,6 +152,9 @@ export default function VaultDetailPage() {
                   >
                     {hit ? <Check className="size-4 stroke-[3]" /> : <span className="size-4" />}
                     {m}%
+                    <span className={cn("num text-[11px] font-semibold", hit ? "text-jade-900" : "text-muted")}>
+                      {formatUnits((v.target * BigInt(m)) / BigInt(100), 0)}
+                    </span>
                   </li>
                 );
               })}
@@ -163,7 +183,7 @@ export default function VaultDetailPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Deposits v={v} now={now} />
-        <InviteCard v={v} />
+        <InviteCard v={v} isOwner={isOwner} />
       </div>
       <VaultHistory v={v} now={now} />
     </div>
@@ -459,7 +479,7 @@ function VaultHistory({ v, now }: { v: VaultInfo; now: number }) {
   );
 }
 
-function InviteCard({ v }: { v: VaultInfo }) {
+function InviteCard({ v, isOwner }: { v: VaultInfo; isOwner: boolean }) {
   const { copy, copied } = useCopy();
   const [origin, setOrigin] = useState("");
   useEffect(() => {
@@ -470,9 +490,14 @@ function InviteCard({ v }: { v: VaultInfo }) {
   const owner = nameOf(v.owner);
   const text = `Help ${owner} reach "${v.name}" ${v.icon} — money you send arrives already locked toward the goal: ${link}`;
   return (
-    <section>
-      <SectionTitle>Invite family to add money</SectionTitle>
+    <section id="share" className="scroll-mt-24">
+      <SectionTitle>{isOwner ? "Share with family" : "Invite others to add money"}</SectionTitle>
       <Card className="flex flex-col items-center gap-4 text-center">
+        {isOwner && (
+          <p className="text-small text-ink-2">
+            Family scans this code or opens the link to add money. It arrives already locked toward {v.icon} {v.name}.
+          </p>
+        )}
         <div className="rounded-[16px] bg-white p-3 shadow-card">
           {origin ? <QRCodeSVG value={link} size={156} fgColor="#06382A" level="M" /> : <Skeleton className="size-[156px]" />}
         </div>

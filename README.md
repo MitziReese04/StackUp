@@ -265,8 +265,8 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | `/about` | The savings traditions StackUp builds on, its principles, and "Try as …" buttons for each demo persona |
 | `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity: your money plus milestones of your circles (created, joined, started, finished, cancelled) and guardian requests |
 | `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim, cancel while forming (creator), Activity tab with the circle's full event history |
-| `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes) |
-| `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency |
+| `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring with 25/50/75/100% milestone markers (with USDC amounts) and a one-time celebration when the goal is reached, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes), *Share with family* panel with QR code and link (`/vaults/[id]#share`) |
+| `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency. If your only vaults are your own, it explains why and links to each vault's share panel |
 | `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC, track the order |
 | `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print. Verified history includes circle joins and completed circles, and guardian-approved emergency withdrawals |
 
