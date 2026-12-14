@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   CircleDot,
   FlaskConical,
+  GraduationCap,
   House,
   Lock,
   Plus,
@@ -29,10 +30,11 @@ const NAV = [
   { href: "/vaults", label: "Vaults", icon: Lock },
   { href: "/send", label: "Send", icon: Send },
   { href: "/spend", label: "Spend", icon: ScanLine },
+  { href: "/tuition", label: "Tuition", icon: GraduationCap },
   { href: "/proof", label: "Proof", icon: BadgeCheck },
 ];
 
-const MOBILE_TABS = [NAV[0], NAV[1], null, NAV[2], NAV[5]] as const;
+const MOBILE_TABS = [NAV[0], NAV[1], null, NAV[2], NAV[6]] as const;
 
 export function TestnetBanner() {
   return (
@@ -65,6 +67,7 @@ function CreateMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
     { href: "/vaults/new", label: "New vault", sub: "Lock savings toward a goal", icon: Lock },
     { href: "/send", label: "Send to a vault", sub: "Money that arrives already saved", icon: Send },
     { href: "/spend", label: "Spend via QR", sub: "Pay in PHP or VND with Gaian", icon: ScanLine },
+    { href: "/tuition", label: "Pay tuition", sub: "Into an escrow the school can't touch early", icon: GraduationCap },
   ];
   return (
     <AnimatePresence>

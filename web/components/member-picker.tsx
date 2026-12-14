@@ -6,7 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { StrKey } from "@stellar/stellar-sdk";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { PERSONAS } from "@/lib/config";
+import { PERSONAS, SAVER_PERSONAS } from "@/lib/config";
 import { cn } from "@/lib/utils";
 import { AddressChip } from "./address";
 import { Button } from "./ui/button";
@@ -69,7 +69,7 @@ export function MemberPicker({ members, onChange }: { members: string[]; onChang
     onChange(arrayMove(members, from, to));
   };
 
-  const quick = PERSONAS.filter((p) => p.id !== "admin" && p.address && !members.includes(p.address));
+  const quick = SAVER_PERSONAS.filter((p) => p.address && !members.includes(p.address));
 
   return (
     <div className="space-y-4">

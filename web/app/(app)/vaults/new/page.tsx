@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Field, Input, Slider } from "@/components/ui/misc";
 import { WizardSteps } from "@/components/wizard";
 import { vaultActions } from "@/lib/actions";
-import { CHARITY_ADDRESS, PERSONAS } from "@/lib/config";
+import { CHARITY_ADDRESS, SAVER_PERSONAS } from "@/lib/config";
 import { formatDate, formatNumber, nowSecs, toNumber, toUnits } from "@/lib/format";
 import { useMe } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -190,7 +190,7 @@ export default function NewVaultPage() {
                 ))}
               </ul>
               <div className="flex flex-wrap gap-2">
-                {PERSONAS.filter((p) => p.id !== "admin" && p.address && p.address !== me.address && !guardians.includes(p.address)).map((p) => (
+                {SAVER_PERSONAS.filter((p) => p.address && p.address !== me.address && !guardians.includes(p.address)).map((p) => (
                   <button key={p.id} type="button" onClick={() => addGuardian(p.address)} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1.5 text-small font-semibold hover:border-primary hover:bg-primary-soft">
                     <Plus className="size-3.5" /> {p.name} {p.flag}
                   </button>
