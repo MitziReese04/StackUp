@@ -188,7 +188,7 @@ export default function HomePage() {
     }
     const o = escrows.data;
     for (const e of o?.escrows ?? []) {
-      const isPayee = me.address === o?.payee.address;
+      const isPayee = e.payee === me.address;
       const mine = isPayee ? e.status === "funded" : e.payer === me.address && (e.status === "marked" || e.status === "approved");
       if (!mine) continue;
       const p = purposeOf(e.purpose);
@@ -198,11 +198,11 @@ export default function HomePage() {
           <AlertCard
             icon={<ShieldCheck />}
             badge={`Safe Pay · ${p.label}`}
-            title={isPayee ? `Confirm “${e.milestone.description}” for ${nameOf(e.payer)}` : `Release your payment to ${o?.payee.name}`}
+            title={isPayee ? `Confirm “${e.milestone.description}” for ${nameOf(e.payer)}` : `Release your payment to ${e.payeeName}`}
             text={
               isPayee
                 ? `${Number(e.amount).toLocaleString("en-US")} USDC is waiting in escrow for you.`
-                : `${o?.payee.name} confirmed: ${e.milestone.description}. ${Number(e.payeeGets).toLocaleString("en-US", { maximumFractionDigits: 7 })} USDC goes to them after the 0.3% Trustless Work fee.`
+                : `${e.payeeName} confirmed: ${e.milestone.description}. ${Number(e.payeeGets).toLocaleString("en-US", { maximumFractionDigits: 7 })} USDC goes to them after the 0.3% Trustless Work fee.`
             }
             action={
               <Button size="sm" asChild>
