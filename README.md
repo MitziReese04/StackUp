@@ -151,6 +151,7 @@ scripts/
   _common.sh       shared helpers (testnet-only guard)
   setup.sh         identities → build → deploy → USDC → bindings → web/.env.local
   seed-demo.sh     the "Barkada Circle" + "Alice's Tuition" demo data
+  seed-clean.sh    fresh contracts only: one finished circle, one ongoing circle, one vault
   fix-bindings.mjs strips .js import suffixes from generated bindings
 web/
   app/(marketing)  landing page
@@ -207,6 +208,8 @@ npm run dev            # http://localhost:3000
 
 - `CIRCLE_PERIOD_SECS`: round length, default `60`.
 - `VAULT_LOCK_SECS`: time until the vault unlocks, default `180`.
+
+**`seed-clean.sh`** seeds freshly deployed contracts with one finished circle ("Office Paluwagan", everyone on time), one ongoing circle ("Barkada Circle") and one "Alice's Tuition 🎓" vault. It refuses to run if the circle contract already has circles, unless you set `FORCE=1`. It takes the same timing settings; `OFFICE_PERIOD_SECS` (default `3600`) sets the finished circle's round length.
 
 **Checks:**
 
