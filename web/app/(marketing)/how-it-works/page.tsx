@@ -40,8 +40,8 @@ const SAFE_PAY_PURPOSES = [
 ];
 
 const SAFE_PAY_STEPS = [
-  ["Pay into escrow", "Pick what you're paying for and the amount. StackUp creates a Trustless Work escrow and funds it from your wallet, in Circle's testnet USDC."],
-  ["The payee confirms", "The payee marks the milestone done, for example “Enrolment confirmed” or “Keys handed over”. In the demo the payee is Sampaguita Demo College, a fictional persona."],
+  ["Pay into escrow", "Pick what you're paying for, who you're paying and the amount. StackUp creates a Trustless Work escrow and funds it from your wallet, in Circle's testnet USDC."],
+  ["The payee confirms", "The payee marks the milestone done, for example “Enrolment confirmed” or “Keys handed over”. In the demo you can pay Sampaguita Demo College (a fictional school), another persona, or any Stellar address."],
   ["You approve & release", "Only you can release it, and it can only go to the payee. Trustless Work keeps a 0.3% fee on release."],
 ];
 

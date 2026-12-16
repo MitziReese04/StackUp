@@ -151,6 +151,7 @@ scripts/
   _common.sh       shared helpers (testnet-only guard)
   setup.sh         identities → build → deploy → USDC → bindings → web/.env.local
   seed-demo.sh     the "Barkada Circle" + "Alice's Tuition" demo data
+  seed-clean.sh    fresh contracts only: one finished circle, one ongoing circle, one vault
   fix-bindings.mjs strips .js import suffixes from generated bindings
 web/
   app/(marketing)  landing page
@@ -197,7 +198,7 @@ npm run dev            # http://localhost:3000
 - These Stellar CLI identities are created on first run:
   - `admin`, the USDC issuer
   - the four personas: `alice`, `bob`, `carol`, `dave`
-  - `school`, the fictional *Sampaguita Demo College*, the demo payee for Safe Pay escrows
+  - `school`, the fictional *Sampaguita Demo College*, the default payee for Safe Pay escrows
   - `charity`, which receives early-withdrawal penalties
   - `gaian-settlement`, which receives Spend payments in mock mode
 
@@ -207,6 +208,8 @@ npm run dev            # http://localhost:3000
 
 - `CIRCLE_PERIOD_SECS`: round length, default `60`.
 - `VAULT_LOCK_SECS`: time until the vault unlocks, default `180`.
+
+**`seed-clean.sh`** seeds freshly deployed contracts with one finished circle ("Office Paluwagan", everyone on time), one ongoing circle ("Barkada Circle") and one "Alice's Tuition 🎓" vault. It refuses to run if the circle contract already has circles, unless you set `FORCE=1`. It takes the same timing settings; `OFFICE_PERIOD_SECS` (default `3600`) sets the finished circle's round length.
 
 **Checks:**
 
@@ -343,7 +346,7 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring with 25/50/75/100% milestone markers (with USDC amounts) and a one-time celebration when the goal is reached, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes), *Share with family* panel with QR code and link (`/vaults/[id]#share`) |
 | `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency. If your only vaults are your own, it explains why and links to each vault's share panel |
 | `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC (or XLM in live mode, with a Reflector fair-price check), track the order |
-| `/safe-pay` | Pay into a Trustless Work escrow for tuition, rent / deposit, a home repair, a purchase or anything else (prefilled milestone, editable; fee shown up front), confirm as the payee, approve and release as the payer; escrow progress and stellar.expert links. The old `/tuition` URL redirects here |
+| `/safe-pay` | Pay into a Trustless Work escrow for tuition, rent / deposit, a home repair, a purchase or anything else (prefilled milestone, editable; fee shown up front), to the demo school, another persona or any Stellar address; confirm as the payee, approve and release as the payer; escrow progress and stellar.expert links. The old `/tuition` URL redirects here |
 | `/proof`, `/proof/vault/[id]`, `/proof/member/[address]` | Proof of Savings certificates: copy link, QR, download PNG, print. Verified history includes circle joins, missed rounds, repayments and completed circles, and guardian-approved emergency withdrawals. Member certificates always show a payment record (on time · late · missed) and any outstanding debt, read from contract storage |
 
 **Personas.** Use the switcher at the top right:
@@ -354,7 +357,7 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 | Bob | Zurich 🇨🇭 | Circle member and vault guardian |
 | Carol | Ho Chi Minh City 🇻🇳 | Circle member and vault guardian |
 | Dave | Dubai 🇦🇪 | Circle member and vault guardian |
-| Sampaguita Demo College | Manila 🏫 | Fictional school, the demo payee: receives Safe Pay escrows and confirms the milestone. Not offered as a circle member, guardian or certificate holder |
+| Sampaguita Demo College | Manila 🏫 | Fictional school, the default payee: receives Safe Pay escrows and confirms the milestone. Not offered as a circle member, guardian or certificate holder |
 | Admin | — | USDC issuer; platform and dispute resolver on Safe Pay escrows |
 
 Choose **Connect wallet** to use your own testnet wallet through Stellar Wallets Kit. **Get 1,000 test USDC** adds the trustline and mints test funds.
@@ -462,13 +465,13 @@ How it works:
 | Role | Who |
 |---|---|
 | Approver and release signer | The payer (Alice, or any connected wallet) |
-| Service provider and receiver (the payee) | `school`, the fictional *Sampaguita Demo College* (one demo payee for every purpose) |
+| Service provider and receiver (the payee) | The payee the payer picks: `school`, the fictional *Sampaguita Demo College* (default), another saver persona, or any Stellar address |
 | Platform and dispute resolver | StackUp's `admin`, with a **0% platform fee** |
 
 **Flow on `/safe-pay`:**
 
-1. **Create & fund escrow** (payer). If the wallet is short of Circle USDC, one transaction adds the trustline if needed and swaps XLM for the rest on Stellar's testnet exchange (at most 5% above the quote). Then the escrow is deployed and funded.
-2. **Confirm** (payee). The milestone is marked *Completed*, with evidence text; the payer sees "Waiting for <payee> to confirm" until then.
+1. **Create & fund escrow** (payer). The payer picks the purpose and the payee. StackUp first checks that the payee's account exists on testnet and has a trustline for Circle's testnet USDC. If the wallet is short of Circle USDC, one transaction adds the trustline if needed and swaps XLM for the rest on Stellar's testnet exchange (at most 5% above the quote). Then the escrow is deployed and funded.
+2. **Confirm** (payee). The payee opens Safe Pay as that persona, or with that wallet. The milestone is marked *Completed*, with evidence text; the payer sees "Waiting for <payee> to confirm" until then.
 3. **Approve & release** (payer). The payee receives the amount minus Trustless Work's fee.
 
 The vault page has a **Pay safely with escrow** button that picks the purpose from the vault (Alice's 🎓 Tuition vault → Tuition), with a note that it's paid from the wallet, not from vault savings. Home shows alerts when it's the payee's turn to confirm or the payer's turn to release. The old `/tuition` URL redirects to `/safe-pay?purpose=tuition`.
@@ -480,7 +483,7 @@ The vault page has a **Pay safely with escrow** button that picks the purpose fr
 - it's for Stellar testnet: the source is the expected signer, and its sequence number is that account's next one on testnet;
 - it has exactly one contract call, to the expected contract (the escrow, or Trustless Work's deployer) and function;
 - the signer is the right role, and the milestone index is 0;
-- for deploy and fund: the roles above, Circle's testnet USDC, the amount asked for, the chosen purpose and milestone text, and a 0% platform fee.
+- for deploy and fund: the roles above, Circle's testnet USDC, the amount asked for, the chosen purpose and milestone text, a 0% platform fee, and (on deploy) the chosen payee's address and name.
 
 Escrow status is read **from the chain** (`get_escrow` and the escrow's USDC balance), and only StackUp Safe Pay escrows are accepted (including ones created before the rename). The signed transaction is submitted through Trustless Work's `send-transaction`, which indexes the escrow. The API key stays on the server, and logs show only method, path and status.
 
