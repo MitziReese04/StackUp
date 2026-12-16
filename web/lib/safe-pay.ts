@@ -4,7 +4,7 @@
 // browser only talks to /api/safe-pay/*.
 import { FriendlyError } from "./errors";
 
-/** The demo payee (a fictional persona). Tuition is the showcase example, but any purpose works. */
+/** The default payee: the fictional demo school. The payer can pick a persona or any Stellar address instead. */
 export const PAYEE_NAME = "Sampaguita Demo College";
 /** Trustless Work's protocol fee, taken on release (testnet and mainnet). The payee receives the rest. */
 export const TW_FEE_PCT = 0.3;
@@ -20,6 +20,7 @@ export const PURPOSES = [
 ] as const;
 export type PurposeId = (typeof PURPOSES)[number]["id"];
 export const MILESTONE_MAX = 80;
+export const PAYEE_NAME_MAX = 40;
 
 export const purposeOf = (id: string | null | undefined) => PURPOSES.find((p) => p.id === id) ?? PURPOSES[PURPOSES.length - 1];
 export const isPurpose = (v: unknown): v is PurposeId => typeof v === "string" && PURPOSES.some((p) => p.id === v);
@@ -42,6 +43,15 @@ export const cleanMilestone = (s: string) =>
     .trim()
     .slice(0, MILESTONE_MAX);
 
+/** Cleans a payee name: one line, no control characters or colons (the escrow title ends in ": <name>"). */
+export const cleanPayeeName = (s: string) =>
+  s
+    .replace(/[\u0000-\u001f\u007f:]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, PAYEE_NAME_MAX)
+    .trim();
+
 export type SafePayAction = "deploy" | "fund" | "mark" | "approve" | "release";
 export type SafePayStatus = "created" | "funded" | "marked" | "approved" | "released" | "disputed";
 
@@ -55,6 +65,7 @@ export interface SafePayEscrow {
   payeeGets: string;
   payer: string; // approves and releases
   payee: string; // service provider and receiver
+  payeeName: string; // the name the payer gave, read from the escrow's title
   milestone: { description: string; status: string; evidence: string; approved: boolean };
   status: SafePayStatus;
 }
@@ -62,7 +73,7 @@ export interface SafePayEscrow {
 export interface SafePayOverview {
   enabled: boolean; // TRUSTLESS_WORK_API_KEY is set and the payee persona is configured
   available: boolean; // Trustless Work's testnet API answered
-  payee: { name: string; address: string };
+  payee: { name: string; address: string }; // the DEFAULT payee (the demo school), not the only one
   feePct: number;
   escrows: SafePayEscrow[];
   error?: string;
@@ -89,6 +100,8 @@ export interface StepBody {
   amount?: number;
   purpose?: PurposeId;
   milestone?: string;
+  payee?: string; // deploy: the payee's address (default: the demo school)
+  payeeName?: string; // deploy
 }
 
 export const safePay = {

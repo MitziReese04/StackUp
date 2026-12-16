@@ -184,7 +184,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "What is Safe Pay?",
-    a: "Safe Pay is escrow for big payments such as tuition, a rent deposit, a home repair or a purchase. You pay into a Trustless Work escrow on Stellar, the payee confirms they've done their part (for example \"Enrolment confirmed\" or \"Keys handed over\"), then you release the money: it can only go to the payee, and only when you say so. Trustless Work keeps a 0.3% fee on release. In this demo the payee is a fictional school and the escrow uses Circle's testnet USDC.",
+    a: "Safe Pay is escrow for big payments such as tuition, a rent deposit, a home repair or a purchase. You pay into a Trustless Work escrow on Stellar, the payee confirms they've done their part (for example \"Enrolment confirmed\" or \"Keys handed over\"), then you release the money: it can only go to the payee, and only when you say so. Trustless Work keeps a 0.3% fee on release. In this demo you can pay a fictional school, another persona or any Stellar testnet address, and the escrow uses Circle's testnet USDC.",
   },
   {
     q: "What is Gaian?",

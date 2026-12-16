@@ -1,5 +1,6 @@
 "use client";
 
+import { StrKey } from "@stellar/stellar-sdk";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, ExternalLink, Info, Landmark, ShieldCheck } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -11,13 +12,16 @@ import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { Field, Input, Skeleton } from "@/components/ui/misc";
 import { circleUsdcTopUpXdr, circleUsdcWallet, xlmFor } from "@/lib/circle-usdc";
-import { EXPERT_URL, knownName } from "@/lib/config";
+import { EXPERT_URL, knownName, PERSONAS, SAVER_PERSONAS } from "@/lib/config";
 import { shortAddress, toUnits } from "@/lib/format";
 import {
+  CIRCLE_USDC,
   cleanMilestone,
+  cleanPayeeName,
   feeOf,
   isPurpose,
   MILESTONE_MAX,
+  PAYEE_NAME_MAX,
   PURPOSES,
   purposeOf,
   safePay,
@@ -31,6 +35,8 @@ import { useMe, type Me } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const fmt = (n: number | string, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: d });
+
+const ADMIN_ADDRESS = PERSONAS.find((p) => p.id === "admin")?.address;
 
 export default function SafePayPage() {
   return (
@@ -52,7 +58,7 @@ function SafePay() {
     retry: false,
   });
   const o = overview.data;
-  const isPayee = Boolean(o && me.address === o.payee.address);
+  const isSchool = Boolean(o && me.address === o.payee.address); // the demo school only receives
   const down = Boolean(o?.enabled && !o.available) || overview.isError;
 
   return (
@@ -61,7 +67,7 @@ function SafePay() {
         <div>
           <h1 className="text-h1 font-bold text-heading">Safe Pay</h1>
           <p className="text-ink-2">
-            {isPayee
+            {isSchool
               ? "Escrow payments made to you. Confirm when you've done your part, and the payer releases the money to you."
               : "Pay into an escrow for tuition, rent, a repair or a purchase. The payee confirms they've done their part, then you release it: the money can only go to them, and only when you say so."}
           </p>
@@ -88,10 +94,10 @@ function SafePay() {
         />
       ) : (
         <>
-          {!isPayee && o && (
-            <NewPayment me={me} payee={o.payee} disabled={down} fromVault={vault} initialPurpose={isPurpose(purpose) ? purpose : "tuition"} />
+          {!isSchool && o && (
+            <NewPayment key={me.address} me={me} school={o.payee} disabled={down} fromVault={vault} initialPurpose={isPurpose(purpose) ? purpose : "tuition"} />
           )}
-          <EscrowList me={me} escrows={o?.escrows ?? []} isPayee={isPayee} payeeName={o?.payee.name ?? ""} disabled={down} />
+          <EscrowList me={me} escrows={o?.escrows ?? []} isSchool={isSchool} disabled={down} />
         </>
       )}
     </div>
@@ -100,13 +106,13 @@ function SafePay() {
 
 function NewPayment({
   me,
-  payee,
+  school,
   disabled,
   fromVault,
   initialPurpose,
 }: {
   me: Me;
-  payee: { name: string; address: string };
+  school: { name: string; address: string };
   disabled: boolean;
   fromVault: string | null;
   initialPurpose: PurposeId;
@@ -116,11 +122,53 @@ function NewPayment({
   const [purpose, setPurpose] = useState<PurposeId>(initialPurpose);
   const [milestone, setMilestone] = useState<string>(purposeOf(initialPurpose).milestone);
   const [amount, setAmount] = useState("50");
+  const [payeeId, setPayeeId] = useState("school"); // "school", a saver persona's id, or "other"
+  const [otherAddress, setOtherAddress] = useState("");
+  const [otherName, setOtherName] = useState("");
   const n = Number(amount.replace(/,/g, ""));
   const validAmount = n >= 1 && n <= 1000;
   const m = cleanMilestone(milestone);
   const validMilestone = m.length >= 3;
   const p = purposeOf(purpose);
+
+  const savers = SAVER_PERSONAS.filter((x) => x.address && x.address !== me.address);
+  const other = payeeId === "other";
+  const pasted = otherAddress.trim();
+  const saver = savers.find((x) => x.id === payeeId);
+  const payee = other
+    ? { address: pasted, name: cleanPayeeName(otherName) || knownName(pasted)?.name || (pasted ? shortAddress(pasted) : "The payee") }
+    : saver
+      ? { address: saver.address, name: saver.name }
+      : school;
+  const addressError = !payee.address
+    ? null
+    : !StrKey.isValidEd25519PublicKey(payee.address)
+      ? "That isn't a valid Stellar address. It starts with G and has 56 characters."
+      : payee.address === me.address
+        ? "That's your own address. You can't pay yourself."
+        : payee.address === ADMIN_ADDRESS
+          ? "StackUp's admin resolves disputes, so it can't be the payee."
+          : null;
+  // Checked before paying: without an account and a Circle USDC trustline, the escrow could never be released.
+  const payeeWallet = useQuery({
+    queryKey: ["circle-usdc", payee.address],
+    queryFn: () => circleUsdcWallet(payee.address),
+    enabled: Boolean(payee.address) && !addressError,
+    refetchInterval: 15_000,
+    retry: false,
+  });
+  const missing = (payeeWallet.error as { response?: { status?: number } } | null)?.response?.status === 404;
+  const payeeError =
+    addressError ??
+    (missing
+      ? `${payee.name}'s account isn't on Stellar testnet yet. Fund it with Friendbot first.`
+      : payeeWallet.isError
+        ? "Couldn't check this account on Stellar testnet. Trying again…"
+        : payeeWallet.data && !payeeWallet.data.trustline
+          ? `${payee.name} can't receive Circle's testnet USDC yet. They must add a USDC trustline (issuer ${shortAddress(CIRCLE_USDC.issuer)}) to their wallet first.`
+          : null);
+  const payeeReady = Boolean(payee.address) && !payeeError && Boolean(payeeWallet.data?.trustline);
+
   const wallet = useQuery({ queryKey: ["circle-usdc", me.address], queryFn: () => circleUsdcWallet(me.address), refetchInterval: 15_000 });
   const short = validAmount && wallet.data ? Math.max(0, n - wallet.data.usdc) : 0;
   const swap = useQuery({ queryKey: ["xlm-for", short.toFixed(2)], queryFn: () => xlmFor(short), enabled: short > 0, staleTime: 20_000 });
@@ -139,7 +187,7 @@ function NewPayment({
       action: async (h) => {
         const top = await circleUsdcTopUpXdr(h.address, n);
         if (top) await h.sendXdr(top.xdr); // trustline and/or XLM → Circle USDC swap
-        const { contractId } = await step(h, { action: "deploy", amount: n, purpose, milestone: m });
+        const { contractId } = await step(h, { action: "deploy", amount: n, purpose, milestone: m, payee: payee.address, payeeName: payee.name });
         await step(h, { action: "fund", contractId });
         return { contractId };
       },
@@ -159,7 +207,7 @@ function NewPayment({
         </span>
         <div>
           <h2 className="text-h3 font-semibold text-heading">Pay safely</h2>
-          <p className="text-small text-muted">To {payee.name} (demo payee)</p>
+          <p className="text-small text-muted">To {payee.name}</p>
         </div>
       </div>
 
@@ -167,21 +215,58 @@ function NewPayment({
         <legend className="mb-2 text-small font-semibold text-ink">What are you paying for?</legend>
         <div className="flex flex-wrap gap-2">
           {PURPOSES.map((x) => (
-            <button
-              key={x.id}
-              type="button"
-              aria-pressed={purpose === x.id}
-              onClick={() => choose(x.id)}
-              className={cn(
-                "rounded-full border px-3.5 py-1.5 text-small font-semibold transition-colors",
-                purpose === x.id ? "border-primary bg-primary-soft text-primary" : "border-line-strong text-ink-2 hover:bg-surface-2",
-              )}
-            >
-              <span aria-hidden>{x.emoji}</span> {x.label}
-            </button>
+            <PickChip key={x.id} emoji={x.emoji} label={x.label} active={purpose === x.id} onClick={() => choose(x.id)} />
           ))}
         </div>
       </fieldset>
+
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-small font-semibold text-ink">Who are you paying?</legend>
+        <div className="flex flex-wrap gap-2">
+          <PickChip emoji="🏫" label={school.name} active={payeeId === "school"} onClick={() => setPayeeId("school")} />
+          {savers.map((x) => (
+            <PickChip key={x.id} emoji={x.flag} label={x.name} active={payeeId === x.id} onClick={() => setPayeeId(x.id)} />
+          ))}
+          <PickChip emoji="✍️" label="Someone else" active={other} onClick={() => setPayeeId("other")} />
+        </div>
+      </fieldset>
+
+      {other ? (
+        <div className="space-y-4">
+          <Field
+            label="Their Stellar address"
+            htmlFor="sp-payee"
+            error={payeeError}
+            hint={
+              !pasted
+                ? "Their public key on Stellar testnet. It starts with G."
+                : payeeReady
+                  ? "This account can receive the payment."
+                  : "Checking this account on Stellar testnet…"
+            }
+          >
+            <Input
+              id="sp-payee"
+              value={otherAddress}
+              placeholder="G…"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setOtherAddress(e.target.value)}
+              className="num"
+            />
+          </Field>
+          <Field label="Their name (optional)" htmlFor="sp-payee-name">
+            <Input id="sp-payee-name" value={otherName} maxLength={PAYEE_NAME_MAX} placeholder="e.g. Maria" onChange={(e) => setOtherName(e.target.value)} />
+          </Field>
+          <p className="text-small text-muted">They confirm the payment by opening StackUp with this wallet and going to Safe Pay.</p>
+        </div>
+      ) : (
+        payeeError && (
+          <p role="alert" className="flex items-center gap-1.5 text-small text-coral-700 dark:text-coral-500">
+            <CircleAlert className="size-4 shrink-0" aria-hidden /> {payeeError}
+          </p>
+        )
+      )}
 
       <Field
         label="The payee must confirm"
@@ -224,11 +309,27 @@ function NewPayment({
             : "Couldn't read your wallet's balances."}
       </p>
       <div className="flex justify-end">
-        <Button size="lg" disabled={!validAmount || !validMilestone || busy || disabled || !payee.address} onClick={pay}>
+        <Button size="lg" disabled={!validAmount || !validMilestone || busy || disabled || !payeeReady} onClick={pay}>
           <ShieldCheck /> Create & fund escrow
         </Button>
       </div>
     </Card>
+  );
+}
+
+function PickChip({ emoji, label, active, onClick }: { emoji: string; label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "rounded-full border px-3.5 py-1.5 text-small font-semibold transition-colors",
+        active ? "border-primary bg-primary-soft text-primary" : "border-line-strong text-ink-2 hover:bg-surface-2",
+      )}
+    >
+      <span aria-hidden>{emoji}</span> {label}
+    </button>
   );
 }
 
@@ -274,24 +375,27 @@ const STEPS: Array<[SafePayStatus, string]> = [
 ];
 const ORDER: SafePayStatus[] = ["created", "funded", "marked", "approved", "released"];
 
-function EscrowList({ me, escrows, isPayee, payeeName, disabled }: { me: Me; escrows: SafePayEscrow[]; isPayee: boolean; payeeName: string; disabled: boolean }) {
+function EscrowList({ me, escrows, isSchool, disabled }: { me: Me; escrows: SafePayEscrow[]; isSchool: boolean; disabled: boolean }) {
   return (
     <section className="space-y-3" aria-labelledby="escrows">
       <h2 id="escrows" className="text-h3 font-semibold text-heading">
-        {isPayee ? "Payments to you" : "Your escrow payments"}
+        {isSchool ? "Payments to you" : "Your escrow payments"}
       </h2>
       {escrows.length === 0 ? (
         <p className="rounded-[16px] border border-dashed border-line-strong p-5 text-center text-ink-2">
-          {isPayee ? `No escrow payments to ${payeeName} yet. They appear here as soon as someone funds one.` : "No escrow payments yet."}
+          {isSchool ? "No escrow payments to you yet. They appear here as soon as someone creates one." : "No escrow payments yet."}
         </p>
       ) : (
-        escrows.map((e) => <EscrowCard key={e.contractId} e={e} me={me} isPayee={isPayee} payeeName={payeeName} disabled={disabled} />)
+        escrows.map((e) => <EscrowCard key={e.contractId} e={e} me={me} disabled={disabled} />)
       )}
     </section>
   );
 }
 
-function EscrowCard({ e, me, isPayee, payeeName, disabled }: { e: SafePayEscrow; me: Me; isPayee: boolean; payeeName: string; disabled: boolean }) {
+function EscrowCard({ e, me, disabled }: { e: SafePayEscrow; me: Me; disabled: boolean }) {
+  const isPayee = e.payee === me.address;
+  const known = knownName(e.payee);
+  const payeeName = known?.name ?? e.payeeName;
   const { run, busy } = useTx();
   const qc = useQueryClient();
   const at = ORDER.indexOf(e.status);
@@ -390,6 +494,8 @@ function EscrowCard({ e, me, isPayee, payeeName, disabled }: { e: SafePayEscrow;
             <span aria-hidden>{p.emoji}</span> {p.label}
           </p>
           <p className="font-semibold text-heading">{isPayee ? `From ${payer}` : `To ${payeeName}`}</p>
+          {/* The payer typed this name, so show whose address it really is. */}
+          {!isPayee && !known && payeeName !== shortAddress(e.payee) && <p className="num text-small text-muted">{shortAddress(e.payee)}</p>}
           <p className="num text-h3 font-bold text-ink">
             {fmt(e.amount, 7)} <span className="text-small font-semibold text-muted">USDC</span>
           </p>
