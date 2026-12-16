@@ -14,7 +14,7 @@ export async function handle<T>(fn: () => Promise<T>) {
 
 const ACTIONS = ["deploy", "fund", "mark", "approve", "release"] as const;
 
-/** Parses { action, address, contractId?, amount?, purpose?, milestone? } (and signedXdr when asked). */
+/** Parses { action, address, contractId?, amount?, purpose?, milestone?, payee?, payeeName? } (and signedXdr when asked). */
 export async function readBody(req: Request, withXdr = false) {
   let b: Record<string, unknown>;
   try {
@@ -28,6 +28,8 @@ export async function readBody(req: Request, withXdr = false) {
   if (withXdr && typeof b.signedXdr !== "string") throw new HttpError(400, "Missing signed transaction.");
   if (b.purpose !== undefined && !isPurpose(b.purpose)) throw new HttpError(400, "Unknown purpose.");
   if (b.milestone !== undefined && typeof b.milestone !== "string") throw new HttpError(400, "Invalid milestone.");
+  if (b.payee !== undefined && typeof b.payee !== "string") throw new HttpError(400, "Invalid payee address.");
+  if (b.payeeName !== undefined && typeof b.payeeName !== "string") throw new HttpError(400, "Invalid payee name.");
   return {
     action,
     address: b.address,
@@ -35,6 +37,8 @@ export async function readBody(req: Request, withXdr = false) {
     amount: b.amount === undefined ? undefined : Number(b.amount),
     purpose: isPurpose(b.purpose) ? b.purpose : undefined,
     milestone: typeof b.milestone === "string" ? b.milestone : undefined,
+    payee: b.payee as string | undefined,
+    payeeName: b.payeeName as string | undefined,
     signedXdr: (b.signedXdr as string) ?? "",
   };
 }

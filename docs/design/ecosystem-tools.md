@@ -210,7 +210,7 @@ A saver's vault unlocks, and they choose "Pay tuition".
 
 ### Flow (as built)
 
-- **Safe Pay.** First built as "Tuition", then generalised: the payer picks a purpose (Tuition, Rent / deposit, Home repair, Purchase, Other) that prefills the one milestone, and the school persona is the demo payee for all of them. Engagement ids are `stackup-safepay-<purpose>-<ms>`; older `stackup-tuition-…` escrows still show up. `/tuition` redirects to `/safe-pay`.
+- **Safe Pay.** First built as "Tuition", then generalised: the payer picks a purpose (Tuition, Rent / deposit, Home repair, Purchase, Other) that prefills the one milestone, and picks the payee: the school persona (default), another saver persona, or any Stellar address with a Circle testnet USDC trustline. Engagement ids are `stackup-safepay-<purpose>-<ms>`; older `stackup-tuition-…` escrows still show up. `/tuition` redirects to `/safe-pay`.
 
 - **API:** Trustless Work's **v1 testnet API** at `https://dev.api.trustlesswork.com`, which is where the key works. Its live Swagger spec is at `/docs-json`. The docs mix v1 and v2 (`beta.api…`), with different paths and field names; v1 is what we use.
 - **Escrow:** single-release, one milestone ("Semester 1 enrolment confirmed").

@@ -14,6 +14,7 @@ import {
 import {
   feeOf,
   cleanMilestone,
+  cleanPayeeName,
   isPurpose,
   PAYEE_NAME,
   purposeOf,
@@ -25,6 +26,7 @@ import {
   type SafePayStatus,
   type StepBody,
 } from "./safe-pay";
+import { shortAddress } from "./format";
 
 // Safe Pay through Trustless Work (https://trustlesswork.com): escrow contracts on Soroban, driven through its REST
 // API. The API returns unsigned transactions; StackUp checks each one here before anyone signs it,
@@ -34,10 +36,11 @@ import {
 const API = "https://dev.api.trustlesswork.com"; // Trustless Work's testnet API
 const KEY = process.env.TRUSTLESS_WORK_API_KEY ?? "";
 const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? "https://soroban-testnet.stellar.org";
+const HORIZON_URL = process.env.NEXT_PUBLIC_HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 const PASSPHRASE = process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015";
 const TESTNET = PASSPHRASE === "Test SDF Network ; September 2015";
-/** The demo payee persona (the fictional school). */
-const PAYEE = process.env.NEXT_PUBLIC_PERSONA_SCHOOL ?? "";
+/** The default payee: the demo school persona. */
+const SCHOOL = process.env.NEXT_PUBLIC_PERSONA_SCHOOL ?? "";
 const ADMIN = process.env.NEXT_PUBLIC_PERSONA_ADMIN ?? "";
 
 /** Circle's testnet USDC, as a Stellar Asset Contract. Escrows must hold exactly this token. */
@@ -67,12 +70,12 @@ export class HttpError extends Error {
   }
 }
 
-export const safePayEnabled = () => Boolean(KEY && PAYEE && ADMIN && TESTNET);
+export const safePayEnabled = () => Boolean(KEY && SCHOOL && ADMIN && TESTNET);
 
 function requireEnabled() {
   if (!TESTNET) throw new HttpError(403, "Safe Pay only runs on Stellar testnet.");
   if (!KEY) throw new HttpError(503, "Safe Pay isn't set up: TRUSTLESS_WORK_API_KEY is missing.");
-  if (!PAYEE || !ADMIN) throw new HttpError(503, "The demo payee persona isn't configured. Run scripts/setup.sh.");
+  if (!SCHOOL || !ADMIN) throw new HttpError(503, "The demo payee persona isn't configured. Run scripts/setup.sh.");
 }
 
 const stroops = (n: number) => BigInt(Math.round(n * 1e7));
@@ -113,6 +116,26 @@ function friendly(msg: string): string {
   return msg.slice(0, 200);
 }
 
+const payeeNameFor = (address: string, name = "") =>
+  cleanPayeeName(name) || (address === SCHOOL ? PAYEE_NAME : shortAddress(address));
+const titleFor = (purpose: PurposeId | undefined, payeeName: string) => `Safe Pay · ${purposeOf(purpose).label}: ${payeeName}`;
+
+/** The payee must be able to receive Circle's testnet USDC, or the escrow could never be released. */
+async function requirePayeeReady(payee: string, name: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${HORIZON_URL}/accounts/${payee}`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+  } catch {
+    throw new HttpError(503, "Couldn't check the payee's account on Stellar testnet. Nothing was moved; try again in a minute.");
+  }
+  if (res.status === 404) throw new HttpError(400, `${name}'s account isn't on Stellar testnet yet. Fund it with Friendbot first.`);
+  const acct = (await res.json().catch(() => null)) as { balances?: Array<{ asset_code?: string; asset_issuer?: string }> } | null;
+  if (!res.ok || !acct?.balances) throw new HttpError(503, "Couldn't check the payee's account on Stellar testnet. Nothing was moved; try again in a minute.");
+  if (!acct.balances.some((b) => b.asset_code === "USDC" && b.asset_issuer === USDC_ISSUER)) {
+    throw new HttpError(400, `${name} can't receive Circle's testnet USDC yet. They must add a USDC trustline (issuer ${shortAddress(USDC_ISSUER)}) to their wallet first.`);
+  }
+}
+
 // ------------------------------------------------------------------ on-chain reads (simulation only)
 
 const server = () => new rpc.Server(RPC_URL, { allowHttp: RPC_URL.startsWith("http://") });
@@ -151,10 +174,13 @@ async function readEscrow(contractId: string): Promise<{ e: ChainEscrow; balance
 }
 
 function isSafePay(e: ChainEscrow): boolean {
+  const payee = e?.roles?.receiver;
   return (
     isOurs(e?.engagement_id) &&
-    e.roles?.receiver === PAYEE &&
-    e.roles?.service_provider === PAYEE &&
+    StrKey.isValidEd25519PublicKey(payee) &&
+    e.roles?.service_provider === payee &&
+    payee !== e.roles?.approver &&
+    payee !== ADMIN &&
     e.roles?.platform === ADMIN &&
     e.roles?.dispute_resolver === ADMIN &&
     e.roles?.approver === e.roles?.release_signer &&
@@ -187,6 +213,7 @@ function view(contractId: string, e: ChainEscrow, balance: bigint): SafePayEscro
     payeeGets: (amount - fee).toFixed(7).replace(/\.?0+$/, ""),
     payer: e.roles.approver,
     payee: e.roles.receiver,
+    payeeName: payeeNameFor(e.roles.receiver, e.title.includes(": ") ? e.title.slice(e.title.lastIndexOf(": ") + 2) : ""),
     milestone: { description: m.description, status: m.status, evidence: m.evidence, approved: m.approved },
     status: statusOf(e, balance),
   };
@@ -197,10 +224,13 @@ function view(contractId: string, e: ChainEscrow, balance: bigint): SafePayEscro
 interface Expect {
   action: SafePayAction;
   signer: string;
+  payer: string;
+  payee: string;
   contractId?: string;
   amount?: bigint; // deploy: the escrow amount; fund: the amount sent
   purpose?: PurposeId; // deploy
   milestone?: string; // deploy
+  payeeName?: string; // deploy
 }
 
 /** Finds the escrow struct (the object with roles + amount) inside decoded call arguments. */
@@ -249,13 +279,14 @@ async function checkXdr(xdrB64: string, x: Expect): Promise<void> {
     if (args[0] !== x.signer) throw bad("it deploys for another account");
     const e = findEscrow(args);
     if (!e) throw bad("it has no escrow settings");
-    const want = { approver: x.signer, release_signer: x.signer, receiver: PAYEE, service_provider: PAYEE, platform: ADMIN, dispute_resolver: ADMIN };
+    const want = { approver: x.signer, release_signer: x.signer, receiver: x.payee, service_provider: x.payee, platform: ADMIN, dispute_resolver: ADMIN };
     for (const [k, v] of Object.entries(want)) if (e.roles[k as keyof ChainEscrow["roles"]] !== v) throw bad(`its ${k} role is wrong`);
     if (BigInt(e.amount) !== x.amount) throw bad("its amount is wrong");
     if (e.trustline?.address !== USDC_SAC) throw bad("it isn't in Circle's testnet USDC");
     if (Number(e.platform_fee) !== 0) throw bad("it adds a platform fee");
     if (!String(e.engagement_id).startsWith(`${ENGAGEMENT_PREFIX}${x.purpose}-`)) throw bad("it isn't a StackUp Safe Pay escrow");
     if (e.milestones?.length !== 1 || e.milestones[0].description !== x.milestone) throw bad("its milestone is wrong");
+    if (e.title !== titleFor(x.purpose, x.payeeName ?? "")) throw bad("its title is wrong");
     return;
   }
   const fns: Record<Exclude<SafePayAction, "deploy">, string> = {
@@ -286,16 +317,19 @@ interface TwListItem {
 
 /** Escrows where `address` is the payer or the payee, newest first, with live on-chain status. */
 export async function overview(address: string): Promise<SafePayOverview> {
-  const base: SafePayOverview = { enabled: safePayEnabled(), available: false, payee: { name: PAYEE_NAME, address: PAYEE }, feePct: TW_FEE_PCT, escrows: [] };
+  const base: SafePayOverview = { enabled: safePayEnabled(), available: false, payee: { name: PAYEE_NAME, address: SCHOOL }, feePct: TW_FEE_PCT, escrows: [] };
   if (!base.enabled) return base;
   const hit = listCache.get(address);
   if (hit && Date.now() - hit.at < LIST_CACHE_MS) return hit.v;
 
-  const role = address === PAYEE ? "serviceProvider" : "approver";
+  // Anyone can be a payer in one escrow and a payee in another, so ask for both roles.
+  const byRole = async (role: "approver" | "serviceProvider"): Promise<TwListItem[]> => {
+    const r = await tw<unknown>("GET", `/helper/get-escrows-by-role?role=${role}&roleAddress=${address}`);
+    return Array.isArray(r) ? (r as TwListItem[]) : ((r as { data?: TwListItem[] }).data ?? []);
+  };
   let items: TwListItem[];
   try {
-    const r = await tw<unknown>("GET", `/helper/get-escrows-by-role?role=${role}&roleAddress=${address}`);
-    items = Array.isArray(r) ? (r as TwListItem[]) : ((r as { data?: TwListItem[] }).data ?? []);
+    items = (await Promise.all([byRole("approver"), byRole("serviceProvider")])).flat();
   } catch (e) {
     return { ...base, error: e instanceof Error ? e.message : "Trustless Work is unavailable." };
   }
@@ -306,7 +340,7 @@ export async function overview(address: string): Promise<SafePayOverview> {
         .sort((a, b) => engagementTime(String(b.engagementId)) - engagementTime(String(a.engagementId))) // ids end in a timestamp
         .map((i) => i.contractId as string),
     ),
-  ].slice(0, 10);
+  ].slice(0, 20);
   const escrows = (
     await Promise.all(
       ids.map(async (id) => {
@@ -334,15 +368,28 @@ async function expectFor(b: StepBody): Promise<Expect> {
   requireEnabled();
   if (!StrKey.isValidEd25519PublicKey(b.address)) throw new HttpError(400, "Invalid wallet address.");
   if (b.action === "deploy") {
-    if (b.address === PAYEE || b.address === ADMIN) throw new HttpError(400, `Pay as a saver, not as ${PAYEE_NAME} or admin.`);
+    const payee = b.payee ?? SCHOOL;
+    if (!StrKey.isValidEd25519PublicKey(payee)) throw new HttpError(400, "That payee address isn't a valid Stellar address (it starts with G).");
+    if (payee === b.address) throw new HttpError(400, "You can't pay yourself. Pick another payee.");
+    if (b.address === ADMIN || payee === ADMIN) throw new HttpError(400, "StackUp's admin resolves disputes, so it can't be the payer or the payee.");
     const amount = Number(b.amount);
     if (!(amount >= 1 && amount <= MAX_AMOUNT)) throw new HttpError(400, `Payments must be between 1 and ${MAX_AMOUNT} USDC.`);
     if (!isPurpose(b.purpose)) throw new HttpError(400, "Pick what you're paying for.");
     const milestone = cleanMilestone(typeof b.milestone === "string" ? b.milestone : "");
     if (milestone.length < 3) throw new HttpError(400, "Describe what the payee must confirm (at least 3 characters).");
-    return { action: "deploy", signer: b.address, amount: stroops(amount), purpose: b.purpose, milestone };
+    return {
+      action: "deploy",
+      signer: b.address,
+      payer: b.address,
+      payee,
+      payeeName: payeeNameFor(payee, b.payeeName),
+      amount: stroops(amount),
+      purpose: b.purpose,
+      milestone,
+    };
   }
   const { e, balance } = await readEscrow(b.contractId ?? "");
+  const x = { signer: b.address, payer: e.roles.approver, payee: e.roles.receiver, contractId: b.contractId };
   const st = statusOf(e, balance);
   const need = (ok: boolean, who: string, when: string) => {
     if (!ok) throw new HttpError(403, `Only ${who} can do this${when ? `, ${when}` : ""}.`);
@@ -351,19 +398,19 @@ async function expectFor(b: StepBody): Promise<Expect> {
     case "fund":
       need(b.address === e.roles.approver, "the payer", "");
       if (st !== "created") throw new HttpError(409, "This escrow is already funded.");
-      return { action: "fund", signer: b.address, contractId: b.contractId, amount: e.amount - balance };
+      return { ...x, action: "fund", amount: e.amount - balance };
     case "mark":
-      need(b.address === e.roles.service_provider, PAYEE_NAME, "");
+      need(b.address === e.roles.service_provider, "the payee", "");
       if (st !== "funded") throw new HttpError(409, st === "created" ? "Wait until the escrow is funded." : "Already confirmed.");
-      return { action: "mark", signer: b.address, contractId: b.contractId };
+      return { ...x, action: "mark" };
     case "approve":
       need(b.address === e.roles.approver, "the payer", "");
-      if (st !== "marked") throw new HttpError(409, st === "approved" ? "Already approved." : `Wait for ${PAYEE_NAME} to confirm.`);
-      return { action: "approve", signer: b.address, contractId: b.contractId };
+      if (st !== "marked") throw new HttpError(409, st === "approved" ? "Already approved." : "Wait for the payee to confirm.");
+      return { ...x, action: "approve" };
     case "release":
       need(b.address === e.roles.release_signer, "the payer", "");
       if (st !== "approved") throw new HttpError(409, st === "released" ? "Already released." : "Approve the milestone first.");
-      return { action: "release", signer: b.address, contractId: b.contractId };
+      return { ...x, action: "release" };
   }
 }
 
@@ -374,18 +421,20 @@ export async function build(b: StepBody): Promise<{ xdr: string }> {
   switch (x.action) {
     case "deploy": {
       const amount = Number(x.amount) / 1e7;
+      const payeeName = x.payeeName ?? payeeNameFor(x.payee);
+      await requirePayeeReady(x.payee, payeeName);
       r = await tw("POST", "/deployer/single-release", {
         signer: x.signer,
         engagementId: `${ENGAGEMENT_PREFIX}${x.purpose}-${Date.now()}`,
-        title: `Safe Pay · ${purposeOf(x.purpose).label}: ${PAYEE_NAME}`,
+        title: titleFor(x.purpose, payeeName),
         description: `StackUp Safe Pay escrow on Stellar testnet. The payee confirms "${x.milestone}", then the payer releases the money.`,
         roles: {
           approver: x.signer,
-          serviceProvider: PAYEE,
+          serviceProvider: x.payee,
           platformAddress: ADMIN,
           releaseSigner: x.signer,
           disputeResolver: ADMIN,
-          receiver: PAYEE,
+          receiver: x.payee,
         },
         amount,
         platformFee: 0,
@@ -402,7 +451,7 @@ export async function build(b: StepBody): Promise<{ xdr: string }> {
         contractId: x.contractId,
         milestoneIndex: "0",
         newStatus: "Completed",
-        newEvidence: `Confirmed by ${PAYEE_NAME} (demo)`,
+        newEvidence: "Confirmed by the payee",
         serviceProvider: x.signer,
       });
       break;
@@ -427,7 +476,7 @@ export async function submit(b: StepBody & { signedXdr: string }): Promise<{ has
   const hash = Buffer.from(tx.hash()).toString("hex");
   const r = await tw<{ status?: string; contractId?: string; message?: string }>("POST", "/helper/send-transaction", { signedXdr: b.signedXdr });
   if (r.status && r.status !== "SUCCESS") throw new HttpError(502, friendly(r.message ?? "Stellar didn't accept the transaction."));
-  forget(b.address, PAYEE);
+  forget(x.payer, x.payee);
   if (x.action === "deploy") {
     if (!r.contractId || !StrKey.isValidContract(r.contractId)) throw new HttpError(502, "Trustless Work didn't return the new escrow's address.");
     return { hash, contractId: r.contractId };
