@@ -3,6 +3,7 @@
 
 import { circleNamesFrom, type ChainEvent, type CircleChainEvent, type VaultChainEvent } from "./events";
 import { formatDate, formatRelative, formatUnits } from "./format";
+import { pokeText } from "./poke";
 import type { CircleBundle, VaultInfo } from "./queries";
 
 export type ActivityKind =
@@ -18,6 +19,7 @@ export type ActivityKind =
   | "finish"
   | "cancel"
   | "alert"
+  | "poke"
   | "revoke";
 
 export interface Activity {
@@ -165,6 +167,13 @@ function circleRow(e: CircleChainEvent, all: ChainEvent[], r: Resolved, viewer?:
       const refunds = n === 0 ? "nobody had joined yet" : `collateral returned to ${n} ${n === 1 ? "member" : "members"}`;
       return { ...base, kind: "cancel", title: `${name} was cancelled · ${refunds}` };
     }
+    case "Nudged":
+      return {
+        ...base,
+        kind: "poke",
+        title: `${e.data.from ? who(e.data.from) : "Someone"} poked ${e.data.to === viewer ? "you" : r.nameOf(e.data.to)} about round ${(e.data.round ?? 0) + 1}`,
+        memo: pokeText(e.data.message),
+      };
     default:
       return null;
   }
@@ -261,6 +270,10 @@ export function activityFor(address: string, events: ChainEvent[], ctx: FeedCont
         (e.name === "Defaulted" || e.name === "DebtSettled" || e.name === "CollateralRefilled" || e.name === "Repaid" || e.name === "ShortfallClaimed") &&
         e.data.member === address
       ) {
+        const row = circleRow(e, events, r, address);
+        if (row) out.push({ ...row, title: `${row.title} · ${name}` });
+      }
+      else if (e.name === "Nudged" && (e.data.to === address || e.data.from === address)) {
         const row = circleRow(e, events, r, address);
         if (row) out.push({ ...row, title: `${row.title} · ${name}` });
       }

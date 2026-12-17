@@ -13,6 +13,23 @@ export interface JoinedEvent {
 }
 
 /**
+ * Event: Nudged
+ */
+export interface NudgedEvent {
+  name: "Nudged";
+  data: {
+    circle_id: number;
+    to: string;
+    from?: string;
+    round?: number;
+    /**
+     * Index of the preset message.
+     */
+    message?: number;
+  };
+}
+
+/**
  * Event: Payout
  */
 export interface PayoutEvent {
@@ -130,7 +147,10 @@ export const CircleError = {
   18 : { message: "NotCreator" },
   19 : { message: "CreatorNotMember" },
   20 : { message: "NothingToRepay" },
-  21 : { message: "OutstandingDebt" }
+  21 : { message: "OutstandingDebt" },
+  22 : { message: "CannotNudgeSelf" },
+  23 : { message: "AlreadyNudged" },
+  24 : { message: "InvalidMessage" }
 }
 
 /**
@@ -337,5 +357,5 @@ export interface CollateralRefundedEvent {
     amount?: bigint;
   };
 }
-    export type ContractEvent = JoinedEvent | PayoutEvent | RepaidEvent | DefaultedEvent | ContributedEvent | DebtSettledEvent | CircleCreatedEvent | CircleStartedEvent | CircleFinishedEvent | CircleCancelledEvent | ShortfallClaimedEvent | CollateralClaimedEvent | CollateralRefilledEvent | CollateralRefundedEvent;
+    export type ContractEvent = JoinedEvent | NudgedEvent | PayoutEvent | RepaidEvent | DefaultedEvent | ContributedEvent | DebtSettledEvent | CircleCreatedEvent | CircleStartedEvent | CircleFinishedEvent | CircleCancelledEvent | ShortfallClaimedEvent | CollateralClaimedEvent | CollateralRefilledEvent | CollateralRefundedEvent;
     

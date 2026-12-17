@@ -137,6 +137,16 @@ export const circleActions = {
     };
   },
 
+  nudge(c: CircleInfo, to: string, name: string, message: number): TxOptions {
+    return {
+      title: `Poke ${name}`,
+      kind: "circle",
+      action: (h) => h.send(() => circleClient(h.address).nudge({ circle_id: c.id, from: h.address, to, message })),
+      successTitle: `You poked ${name} 👉`,
+      successText: "They'll see it on their Home screen next to the payment that's due.",
+    };
+  },
+
   cancel(c: CircleInfo): TxOptions<number> {
     return {
       title: `Cancel ${c.name}`,

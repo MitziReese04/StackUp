@@ -949,3 +949,73 @@ fn conservation_across_full_circle() {
         assert_eq!(ctx.client.get_member(&id, m).debt, 0);
     }
 }
+
+#[test]
+fn nudge_once_per_round_until_paid() {
+    let ctx = setup(3);
+    let id = create_and_join(&ctx);
+    let (a, b, c) = (&ctx.members[0], &ctx.members[1], &ctx.members[2]);
+    let before = ctx.token.balance(&ctx.client.address);
+
+    ctx.client.nudge(&id, a, b, &0);
+    assert_eq!(
+        ctx.client.try_nudge(&id, a, b, &1),
+        Err(Ok(ce(CircleError::AlreadyNudged)))
+    );
+    // Limits are per sender and per target.
+    ctx.client.nudge(&id, c, b, &3);
+    ctx.client.nudge(&id, a, c, &1);
+
+    // Nobody can be nudged once they've paid.
+    ctx.client.contribute(&id, c);
+    assert_eq!(
+        ctx.client.try_nudge(&id, b, c, &0),
+        Err(Ok(ce(CircleError::AlreadyPaid)))
+    );
+
+    // A new round allows a new nudge. No money moved because of nudges.
+    assert_eq!(
+        ctx.token.balance(&ctx.client.address),
+        before + CONTRIBUTION
+    );
+    ctx.client.contribute(&id, a);
+    ctx.client.contribute(&id, b);
+    ctx.client.payout(&id);
+    ctx.client.nudge(&id, a, b, &0);
+    assert_conserved(&ctx, id);
+}
+
+#[test]
+fn nudge_rejects_invalid_calls() {
+    let ctx = setup(3);
+    let id = create(&ctx);
+    let (a, b) = (&ctx.members[0], &ctx.members[1]);
+    let outsider = Address::generate(&ctx.env);
+
+    assert_eq!(
+        ctx.client.try_nudge(&id, a, b, &0),
+        Err(Ok(ce(CircleError::NotActive)))
+    );
+    for m in ctx.members.iter() {
+        ctx.client.join(&id, m);
+    }
+    assert_eq!(
+        ctx.client.try_nudge(&id, a, a, &0),
+        Err(Ok(ce(CircleError::CannotNudgeSelf)))
+    );
+    assert_eq!(
+        ctx.client.try_nudge(&id, &outsider, b, &0),
+        Err(Ok(ce(CircleError::NotMember)))
+    );
+    assert_eq!(
+        ctx.client.try_nudge(&id, a, &outsider, &0),
+        Err(Ok(ce(CircleError::NotMember)))
+    );
+    assert_eq!(
+        ctx.client.try_nudge(&id, a, b, &NUDGE_MESSAGES),
+        Err(Ok(ce(CircleError::InvalidMessage)))
+    );
+    // Nobody can nudge in someone else's name.
+    ctx.env.set_auths(&[]);
+    assert!(ctx.client.try_nudge(&id, a, b, &0).is_err());
+}
