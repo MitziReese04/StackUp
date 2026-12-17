@@ -13,3 +13,4 @@ web/tsconfig.tsbuildinfo
 .stellar/
 .soroban/
 *.log
+.DS_Store
