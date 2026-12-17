@@ -27,9 +27,21 @@ The seeded "Barkada Circle" has all four members joined, and **only Dave has alr
 | 2:10 | Alice → Bob/Carol | **Request emergency**, then two guardians **Approve** | "Two of three guardians approve, and Alice can make one penalty-free withdrawal." Optional. |
 | 2:25 | Alice | **Spend** → **XLM, converted to USDC** → **Gaian sandbox test QR** (VietQR, ₫250,000) → **Get quote** → **Confirm & pay** | The quote shows about 9.88 USDC with a $0.19 Gaian fee, valid for 2 minutes. Alice signs Gaian's own Stellar transaction; the order goes from processing to *Completed* in about 10 s. "She paid a Vietnamese bank account in đồng: Gaian received exactly the USDC it asked for, converted from her XLM on Stellar's exchange." Open **View on stellar.expert** to show the path payment. |
 | 2:45 | — | **Proof** → Alice's Tuition certificate → **Show QR** | "A visa officer or landlord can verify her savings straight from the chain. No bank letter needed." If time allows, open Carol's member proof: "It shows the missed round too. A record that hides debt wouldn't be worth verifying." |
-| 3:00 | — | — | "StackUp: save together, across borders, no trust required." |
+| 3:00 | — | — | "StackUp: save together, across borders, less trust required." |
 
 Once the vault unlocks, you can also show a normal **Withdraw** with no penalty.
+
+**Optional: Paluwagan Simulator (about 40 s, no wallet).** Use it as an encore, or in place of the emergency segment. It also answers the question judges ask most: "what if someone takes the pot and disappears?" It runs at `/simulator` (**Simulator** in the top menu) and needs no persona, seed or testnet, so it works even if the chain is slow.
+
+| Action | What to say |
+|---|---|
+| **Simulator** → **Lock 50 USDC and start** | "Four friends, 50 USDC a round, a 200 USDC pot. Ramon goes first, takes the pot, then stops paying." |
+| Round 2: answer **The full 200 USDC** | "His collateral covers his first miss, so Liza still gets the whole pot." |
+| Round 3: answer **You get 150, and Ramon owes 50** | "Collateral covers one miss. After that it becomes his debt. Nobody else is charged for him." |
+| Round 4: answer **100 USDC** → **See how it ends** → **He repays 100** | "Everyone breaks even, and his three misses stay on his public record." |
+| **What if he disappears?** | "Here you and Jojo each lose 50. The contract blocks his claim and shows his debt publicly, but it can't force him to pay. So we limit the damage and make it visible, and the lesson is to give the early turns to people with a good record." |
+
+The numbers match the circle contract for the same story (see `web/lib/simulator.ts`). Don't open on this: it starts at "Four friends, one pot" and takes a minute if you read every answer, so click straight to the answers above.
 
 **Optional: Safe Pay escrow (Trustless Work, about 45 s).** Tuition is the example; Safe Pay also covers rent deposits, home repairs and purchases. Use this in place of the emergency segment, or as an encore.
 

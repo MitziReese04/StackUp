@@ -1,6 +1,6 @@
 # StackUp
 
-**Save together. Across borders. No trust required.**
+**Save together. Across borders. Less trust required.**
 
 StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
 

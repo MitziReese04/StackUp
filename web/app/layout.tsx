@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     template: "%s · StackUp",
   },
   description:
-    "Rotating savings circles and locked goal vaults on Stellar. Save together. Across borders. No trust required.",
+    "Rotating savings circles and locked goal vaults on Stellar. Save together. Across borders. Less trust required.",
 };
 
 export const viewport: Viewport = {
