@@ -67,7 +67,7 @@ interface TxState {
   opts: TxOptions | null;
 }
 
-const TxContext = createContext<{ run: <R>(o: TxOptions<R>) => void; busy: boolean } | null>(null);
+const TxContext = createContext<{ run: <R>(o: TxOptions<R>) => void; busy: boolean; open: boolean } | null>(null);
 
 export function useTx() {
   const ctx = useContext(TxContext);
@@ -163,7 +163,7 @@ export function TxProvider({ children }: { children: React.ReactNode }) {
   const amount = (done && o?.successAmount ? o.successAmount(s.result as never) : null) ?? o?.amount;
 
   return (
-    <TxContext.Provider value={{ run, busy }}>
+    <TxContext.Provider value={{ run, busy, open: s.open }}>
       {children}
       <Sheet
         open={s.open}

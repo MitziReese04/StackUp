@@ -140,13 +140,13 @@ TW_KEY_VAL="$(env_get TRUSTLESS_WORK_API_KEY)"
   echo "NEXT_PUBLIC_GAIAN_SETTLEMENT_ADDRESS=$(addr gaian-settlement)"
   echo "NEXT_PUBLIC_PERSONA_ADMIN=$ADMIN_ADDR"
   for p in "${PERSONAS[@]}"; do
-    echo "NEXT_PUBLIC_PERSONA_${p^^}=$(addr "$p")"
+    echo "NEXT_PUBLIC_PERSONA_$(upper "$p")=$(addr "$p")"
   done
   echo ""
   echo "# Server-only secrets (never exposed to the browser)"
   echo "DEMO_SECRET_ADMIN=$(stellar keys secret admin)"
   for p in "${PERSONAS[@]}"; do
-    echo "DEMO_SECRET_${p^^}=$(stellar keys secret "$p")"
+    echo "DEMO_SECRET_$(upper "$p")=$(stellar keys secret "$p")"
   done
   echo ""
   echo "# Gaian: mock (default) or live"

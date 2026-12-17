@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   Check,
   Coins,
+  Gamepad2,
   Globe,
   HandCoins,
   KeyRound,
@@ -16,11 +17,13 @@ import {
 import Link from "next/link";
 import { CircleCalculator } from "@/components/site/calculator";
 import { ConnectWalletButton, TryDemoButton } from "@/components/site/cta";
-import { Faq, type FaqItem } from "@/components/site/faq";
+import { Faq } from "@/components/site/faq";
+import { FEATURED_FAQ } from "@/components/site/faq-items";
 import { LiveStats } from "@/components/site/live-stats";
 import { CirclePreview, ProofPreview, SpendPreview, VaultPreview } from "@/components/site/previews";
 import { Reveal } from "@/components/site/reveal";
 import { Container, SectionHeading } from "@/components/site/section";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const HIGHLIGHTS = [
@@ -136,60 +139,6 @@ const CORRIDORS = [
   ["🇨🇭", "Zurich", "🇵🇭", "Manila"],
   ["🇦🇪", "Dubai", "🇵🇭", "Cebu"],
   ["🇺🇸", "San Jose", "🇻🇳", "Ho Chi Minh City"],
-];
-
-const FAQ: FaqItem[] = [
-  {
-    q: "Is this real money?",
-    a: "Not yet. StackUp runs on the Stellar test network with a test USDC token, so you can try every feature for free. Nothing on the testnet has real value.",
-  },
-  {
-    q: "Do I need a crypto wallet to try it?",
-    a: (
-      <>
-        No. Press <b>Try the demo</b> and you&apos;ll be Alice in Manila. You can switch to Bob, Carol or Dave at any
-        time from the top bar. If you do have a Stellar wallet (Freighter, xBull, Albedo or LOBSTR) you can connect it
-        instead.
-      </>
-    ),
-  },
-  {
-    q: "What happens if someone in my circle stops paying?",
-    a: "Each member puts in one contribution as collateral when they join. If a member misses a round, their collateral pays their share, so the person receiving that round still gets the full pot, and the miss goes on the member's public record. When that member's own turn comes, their pot tops their collateral back up first. If they keep missing with no collateral left, later pots are short and the member owes the difference: their own pot pays it off first, and they can't claim anything back until it's repaid. Repaid debt goes to the members whose pots were short. If someone takes the pot and never pays again, the others share whatever is recovered, so choose people you'd at least trust that far.",
-  },
-  {
-    q: "What if someone never joins my circle?",
-    a: "A circle only starts once every member has joined. If someone never does, whoever created the circle can cancel it before it starts. Everyone who already joined gets their collateral back right away, and nobody loses anything.",
-  },
-  {
-    q: "Can the StackUp team take or freeze my savings?",
-    a: (
-      <>
-        No. The contracts have no admin role and no upgrade switch. Only the rules in the code can move money, and every
-        action needs the signature of the person it affects.{" "}
-        <Link href="/trust" className="font-semibold text-primary hover:underline">
-          Read how it&apos;s secured
-        </Link>
-        .
-      </>
-    ),
-  },
-  {
-    q: "Can I take money out of a vault early?",
-    a: "Yes, two ways. You can withdraw early and pay the penalty you set when you created the vault (up to 50%, sent to the recipient you chose, such as a charity). Or you can ask your guardians to approve an emergency: once enough of them agree, you can make one withdrawal with no penalty. Each approval covers one withdrawal, so you ask again if you need more.",
-  },
-  {
-    q: "How do relatives abroad add money to my goal?",
-    a: "Share your vault's link or QR code. They open it, enter an amount and a short message, and press Send & lock. The money arrives already locked toward your goal.",
-  },
-  {
-    q: "What is Safe Pay?",
-    a: "Safe Pay is escrow for big payments such as tuition, a rent deposit, a home repair or a purchase. You pay into a Trustless Work escrow on Stellar, the payee confirms they've done their part (for example \"Enrolment confirmed\" or \"Keys handed over\"), then you release the money: it can only go to the payee, and only when you say so. Trustless Work keeps a 0.3% fee on release. In this demo you can pay a fictional school, another persona or any Stellar testnet address, and the escrow uses Circle's testnet USDC.",
-  },
-  {
-    q: "What is Gaian?",
-    a: "Gaian is a payment partner that turns stablecoins into local currency through QR codes, such as QR Ph in the Philippines and VietQR in Vietnam. By default this demo runs Gaian in mock mode: the test USDC transfer is real, the bank payout is simulated. It can also run against Gaian's sandbox on Stellar testnet.",
-  },
 ];
 
 function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["visual"] }) {
@@ -339,6 +288,17 @@ export default function Landing() {
           <div className="mt-10">
             <CircleCalculator />
           </div>
+          <div className="mt-6 flex flex-col gap-4 rounded-[20px] border border-line bg-primary-soft p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div>
+              <h3 className="text-h3 font-semibold text-heading">What if someone stops paying?</h3>
+              <p className="mt-1 text-ink-2">Find out in the Paluwagan Simulator, a one-minute game. No wallet needed.</p>
+            </div>
+            <Button asChild className="shrink-0">
+              <Link href="/simulator">
+                <Gamepad2 /> Play the simulator
+              </Link>
+            </Button>
+          </div>
         </Container>
       </section>
 
@@ -422,13 +382,17 @@ export default function Landing() {
       <section id="faq" className="scroll-mt-28 pb-24" aria-labelledby="faq-title">
         <Container className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
           <SectionHeading id="faq-title" eyebrow="FAQ" title="Questions, answered">
-            Something else on your mind? The{" "}
-            <Link href="/how-it-works" className="font-semibold text-primary hover:underline dark:text-jade-300">
-              walkthrough
-            </Link>{" "}
-            covers every rule in detail.
+            Start with these four. You&apos;ll find more on circles, pokes, vaults and safety on the FAQ page.
           </SectionHeading>
-          <Faq items={FAQ} />
+          <div>
+            <Faq items={FEATURED_FAQ} />
+            <Link
+              href="/faq"
+              className="mt-5 inline-flex items-center gap-1.5 font-semibold text-primary hover:underline dark:text-jade-300"
+            >
+              See all questions <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </div>
         </Container>
       </section>
 

@@ -8,6 +8,7 @@ import { Area, AreaChart, ResponsiveContainer } from "recharts";
 import { CountUp } from "@/components/amount";
 import { ActivityRow, CircleCard, VaultCard } from "@/components/cards";
 import { EmptyState } from "@/components/empty-state";
+import { PokeNote } from "@/components/poke-popup";
 import { useTx } from "@/components/tx-sheet";
 import { Button } from "@/components/ui/button";
 import { Card, SectionTitle } from "@/components/ui/card";
@@ -22,7 +23,7 @@ import { formatLocal } from "@/lib/rates";
 import { useRates } from "@/lib/use-rates";
 import { activityFor } from "@/lib/activity";
 import { savingsSeries, totalsFor } from "@/lib/savings";
-import { pokesFor, type Poke } from "@/lib/poke";
+import { pokesFor } from "@/lib/poke";
 import { useApp, useMe } from "@/lib/store";
 import { purposeOf, safePay } from "@/lib/safe-pay";
 
@@ -383,19 +384,6 @@ export default function HomePage() {
         </Card>
       </section>
     </div>
-  );
-}
-
-function PokeNote({ pokes }: { pokes: Poke[] }) {
-  const [p, ...rest] = pokes;
-  return (
-    <p className="mt-2 rounded-[12px] bg-lime-300/30 px-3 py-2 text-small text-ink">
-      <strong>
-        {nameOf(p.from)}
-        {rest.length > 0 && ` and ${rest.length} other${rest.length === 1 ? "" : "s"}`} poked you:
-      </strong>{" "}
-      {p.message}
-    </p>
   );
 }
 

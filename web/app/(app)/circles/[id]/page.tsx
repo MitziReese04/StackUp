@@ -11,6 +11,7 @@ import { Amount } from "@/components/amount";
 import { CircleGarden } from "@/components/circle-garden";
 import { CircleRing } from "@/components/circle-ring";
 import { EmptyState } from "@/components/empty-state";
+import { PokeNote } from "@/components/poke-popup";
 import { PokeSheet } from "@/components/poke-sheet";
 import { useTx } from "@/components/tx-sheet";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ import { CIRCLE_CONTRACT_ID, EXPERT_URL, knownName } from "@/lib/config";
 import { payoutConfetti } from "@/lib/confetti";
 import { formatCountdown, formatDate, formatUnits, shortAddress, toNumber } from "@/lib/format";
 import { CircleStatus, useCircle, useEvents, type CircleBundle } from "@/lib/queries";
-import { pokeTargets } from "@/lib/poke";
+import { pokesFor, pokeTargets } from "@/lib/poke";
 import { useMe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -186,6 +187,7 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
     }
     return sum;
   }, [events.data, c.id, me.address]);
+  const pokes = pokesFor(c, me.address, events.data ?? []);
   const joinedCount = c.members.filter((a) => b.members[a]?.joined).length;
 
   return (
@@ -306,9 +308,12 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
         </p>
       )}
       {isMember && c.status === CircleStatus.Active && m?.joined && !m.paid_this_round && (
-        <Button size="lg" className="w-full" loading={busy} onClick={() => run(circleActions.contribute(c))}>
-          <Coins /> Contribute {formatUnits(c.contribution)} USDC
-        </Button>
+        <div className="space-y-3">
+          {pokes.length > 0 && <PokeNote pokes={pokes} />}
+          <Button size="lg" className="w-full" loading={busy} onClick={() => run(circleActions.contribute(c))}>
+            <Coins /> Contribute {formatUnits(c.contribution)} USDC
+          </Button>
+        </div>
       )}
       {isMember && c.status === CircleStatus.Active && m?.paid_this_round && (
         <p className="flex items-center gap-2 rounded-[14px] bg-primary-soft p-3 text-small text-jade-800 dark:text-jade-100">

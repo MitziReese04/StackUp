@@ -15,6 +15,9 @@ interface AppState {
   currency: Currency;
   theme: "light" | "dark";
   hydrated: boolean;
+  /** Pokes whose pop-up was already closed on this device (event ids, newest last). */
+  seenPokes: string[];
+  markPokesSeen: (ids: string[]) => void;
   setIdentity: (i: Identity) => void;
   setCurrency: (c: Currency) => void;
   setTheme: (t: "light" | "dark") => void;
@@ -27,13 +30,15 @@ export const useApp = create<AppState>()(
       currency: "USD",
       theme: "light",
       hydrated: false,
+      seenPokes: [],
+      markPokesSeen: (ids) => set((s) => ({ seenPokes: [...s.seenPokes.filter((x) => !ids.includes(x)), ...ids].slice(-200) })),
       setIdentity: (identity) => set({ identity }),
       setCurrency: (currency) => set({ currency }),
       setTheme: (theme) => set({ theme }),
     }),
     {
       name: "stackup-app",
-      partialize: (s) => ({ identity: s.identity, currency: s.currency, theme: s.theme }),
+      partialize: (s) => ({ identity: s.identity, currency: s.currency, theme: s.theme, seenPokes: s.seenPokes }),
       // Rehydrated from an effect in <Providers> (after React hydration, and after `useApp` exists —
       // with localStorage, automatic hydration would run synchronously inside create()).
       skipHydration: true,

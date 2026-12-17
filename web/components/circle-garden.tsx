@@ -88,8 +88,8 @@ function Plant({ g, me }: { g: Garden; me?: string }) {
             )}
             {b.address === me && (
               <text
-                x={end.x + side * (b.wilted ? 6 : size + 6)}
-                y={end.y + (b.wilted ? size + 8 : -size * 0.3)}
+                x={end.x + side * (b.wilted ? 6 : b.leaves.length ? size + 6 : 5)}
+                y={end.y + (b.wilted ? size + 8 : b.leaves.length ? -size * 0.3 : 2)}
                 textAnchor={b.wilted ? "middle" : side > 0 ? "start" : "end"}
                 className="fill-ink text-[11px] font-bold"
               >

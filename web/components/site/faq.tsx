@@ -1,6 +1,8 @@
 import { ChevronDown } from "lucide-react";
 
 export interface FaqItem {
+  /** Link target on the page, e.g. /faq#poke. */
+  id?: string;
   q: string;
   a: React.ReactNode;
 }
@@ -10,7 +12,7 @@ export function Faq({ items }: { items: FaqItem[] }) {
   return (
     <div className="divide-y divide-line overflow-hidden rounded-[20px] border border-line bg-surface shadow-card">
       {items.map((it) => (
-        <details key={it.q} className="group">
+        <details key={it.q} id={it.id} className="group scroll-mt-32">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 font-semibold text-heading hover:bg-surface-2 sm:px-6 [&::-webkit-details-marker]:hidden">
             {it.q}
             <ChevronDown
