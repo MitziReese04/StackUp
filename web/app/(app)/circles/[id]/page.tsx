@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, Check, Clock, Coins, Crown, ExternalLink, HandCoins, Info, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
+import { ArrowLeft, Ban, Check, Clock, Coins, Crown, ExternalLink, HandCoins, Info, Pointer, ShieldCheck, TriangleAlert, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { ActivityFeed } from "@/components/cards";
 import { Amount } from "@/components/amount";
 import { CircleRing } from "@/components/circle-ring";
 import { EmptyState } from "@/components/empty-state";
+import { PokeSheet } from "@/components/poke-sheet";
 import { useTx } from "@/components/tx-sheet";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -23,6 +24,7 @@ import { CIRCLE_CONTRACT_ID, EXPERT_URL, knownName } from "@/lib/config";
 import { payoutConfetti } from "@/lib/confetti";
 import { formatCountdown, formatDate, formatUnits, shortAddress, toNumber } from "@/lib/format";
 import { CircleStatus, useCircle, useEvents, type CircleBundle } from "@/lib/queries";
+import { pokeTargets } from "@/lib/poke";
 import { useMe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +35,8 @@ export default function CircleDetailPage() {
   const id = Number(params.id);
   const { data: b, isLoading, isError } = useCircle(id);
   const now = useNow();
+  const me = useMe();
+  const [poking, setPoking] = useState<string | null>(null);
 
   // Celebrate payouts that happen while the page is open.
   const seen = useRef<number | null>(null);
@@ -75,6 +79,7 @@ export default function CircleDetailPage() {
   const meta = statusMeta(c.status);
   const n = c.members.length;
   const left = secondsLeft(b, now);
+  const targets = me ? pokeTargets(b, me.address) : [];
 
   return (
     <div className="space-y-6">
@@ -98,6 +103,8 @@ export default function CircleDetailPage() {
         <Card className="flex flex-col items-center py-8">
           <CircleRing
             seats={seatsFor(b)}
+            pokeable={targets}
+            onPoke={setPoking}
             pot={c.status === CircleStatus.Finished || c.status === CircleStatus.Cancelled ? BigInt(0) : c.pot}
             potMax={potSize(b)}
             secondsLeft={c.status === CircleStatus.Active ? left : undefined}
@@ -118,6 +125,11 @@ export default function CircleDetailPage() {
             <li className="flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-n-300 text-n-700"><Clock className="size-3" /></span> Not yet</li>
             <li className="flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-coral-500 text-white"><TriangleAlert className="size-2.5" /></span> Missed a round</li>
           </ul>
+          {targets.length > 0 && (
+            <p className="mt-3 flex items-center gap-1.5 text-center text-small text-muted">
+              <Pointer className="size-4 shrink-0" aria-hidden /> Tap someone who hasn&apos;t paid to send a friendly poke.
+            </p>
+          )}
         </Card>
         <ActionPanel b={b} now={now} />
       </div>
@@ -133,7 +145,7 @@ export default function CircleDetailPage() {
           <RoundsTimeline b={b} />
         </TabsContent>
         <TabsContent value="members">
-          <MembersTab b={b} />
+          <MembersTab b={b} targets={targets} onPoke={setPoking} />
         </TabsContent>
         <TabsContent value="activity">
           <CircleActivity b={b} now={now} />
@@ -142,6 +154,7 @@ export default function CircleDetailPage() {
           <RulesTab b={b} />
         </TabsContent>
       </Tabs>
+      <PokeSheet c={c} to={poking} onClose={() => setPoking(null)} />
     </div>
   );
 }
@@ -507,7 +520,7 @@ function CircleActivity({ b, now }: { b: CircleBundle; now: number }) {
   );
 }
 
-function MembersTab({ b }: { b: CircleBundle }) {
+function MembersTab({ b, targets, onPoke }: { b: CircleBundle; targets: string[]; onPoke: (address: string) => void }) {
   return (
     <Card>
       <ul className="divide-y divide-line">
@@ -529,12 +542,17 @@ function MembersTab({ b }: { b: CircleBundle }) {
                   <div className={cn("h-full rounded-full transition-all", rate !== null && rate < 100 ? "bg-amber-500" : "bg-primary")} style={{ width: `${rate ?? 0}%` }} />
                 </div>
               </div>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {!m?.joined && <Chip tone="sky">Not joined</Chip>}
                 {m?.defaulted && <Chip tone="coral" icon={<TriangleAlert />}>Missed a round</Chip>}
                 {m && m.debt > BigInt(0) && <Chip tone="coral">Owes {formatUnits(m.debt, 0)}</Chip>}
                 {m && m.pot_short > BigInt(0) && <Chip tone="amber">Pot {formatUnits(m.pot_short, 0)} short</Chip>}
                 {m?.received_payout && <Chip tone="gold" icon={<Coins />}>Paid out</Chip>}
+                {targets.includes(addr) && (
+                  <Button size="sm" variant="soft" onClick={() => onPoke(addr)}>
+                    <Pointer /> Poke
+                  </Button>
+                )}
               </div>
             </li>
           );
@@ -553,6 +571,7 @@ function RulesTab({ b }: { b: CircleBundle }) {
     "Anyone can trigger the payout once everyone has paid or the round deadline has passed.",
     "If someone misses a payment, their collateral covers it and the miss stays on their record. Once their collateral is used up, further misses become debt and that round's pot is short.",
     "When it's your turn, your pot first pays off any debt you have, then tops your collateral back up; you receive the rest. You can also repay at any time.",
+    "Members can poke anyone who hasn't paid yet with a friendly preset message, once per round. Pokes are public and never move money.",
     "When the circle finishes, members without debt get their collateral back, and members whose pots were short share whatever debt was repaid.",
   ];
   return (

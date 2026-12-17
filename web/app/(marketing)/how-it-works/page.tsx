@@ -113,6 +113,7 @@ const CIRCLE_FNS = [
   ["payout", "Anyone can call it once everyone paid or the deadline passed. The recipient's pot pays their debt, then refills their collateral, then pays them."],
   ["repay", "Pay off debt and top collateral back up before your turn, or after the circle ends."],
   ["claim_collateral", "After the circle finishes, if you have no debt: your collateral plus any shortfall share."],
+  ["nudge", "Remind a member who hasn't paid this round with a preset message. Once per sender each round; no money moves."],
   ["cancel_circle", "Creator only, before the circle starts. Refunds everyone who joined."],
 ];
 

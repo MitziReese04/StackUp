@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, Ban, Coins, ExternalLink, Flag, Info, Lock, LockOpen, Play, ShieldAlert, Sparkles, TriangleAlert, Undo2, UserPlus } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Ban, Coins, ExternalLink, Flag, Info, Lock, LockOpen, Play, Pointer, ShieldAlert, Sparkles, TriangleAlert, Undo2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { EXPERT_URL } from "@/lib/config";
@@ -108,6 +108,7 @@ const ACT_ICON = {
   finish: { icon: Flag, cls: "bg-gold-400/20 text-gold-600 dark:text-gold-400" },
   cancel: { icon: Ban, cls: "bg-coral-500/12 text-coral-700 dark:text-coral-500" },
   alert: { icon: ShieldAlert, cls: "bg-amber-500/15 text-amber-700 dark:text-amber-500" },
+  poke: { icon: Pointer, cls: "bg-lime-300/40 text-jade-700 dark:text-lime-300" },
   revoke: { icon: Undo2, cls: "bg-surface-2 text-ink-2" },
 } as const satisfies Record<ActivityKind, unknown>;
 
