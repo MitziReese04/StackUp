@@ -5,7 +5,8 @@
 StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
 
 - **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically. If someone never joins, the creator can cancel and everyone who joined is refunded.
-- **Poke and Barkada Garden.** Tap a member who hasn't paid to send a friendly preset reminder. Each circle shares a plant that grows with every payment, wilts on an unpaid miss, and flowers when the circle finishes.
+- **Poke and Barkada Garden.** Tap a member who hasn't paid to send a friendly preset reminder; it pops up the next time they open Home or a circle page. Each circle shares a plant that grows with every payment, wilts on an unpaid miss, and flowers when the circle finishes.
+- **Paluwagan Simulator.** A one-minute game, no wallet needed, that shows what happens when someone takes the pot and stops paying.
 - **Goal vaults.** You lock savings until a date. Family anywhere can top the vault up with a memo. Leaving early costs a penalty, which goes to a charity address. Guardians can approve a penalty-free emergency release, which covers one withdrawal.
 - **Proof of Savings.** Every vault and member gets a public certificate, built only from on-chain state and events. There is no database.
 - **Spend.** Scan a QR Ph or VietQR code and pay in pesos or đồng straight from your USDC, through the Gaian adapter (mock mode by default).
@@ -17,9 +18,9 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 
 | Part | Status | Details |
 |---|---|---|
-| Circle contract | **Real**, deployed on testnet | [`CBH4Y3…PJKO`](https://stellar.expert/explorer/testnet/contract/CBH4Y3LRFEY6UPOMKSZPRKPFLNZAALUGHOCUOF6T6TGT7ZSUZEHOPJKO) |
-| Vault contract | **Real**, deployed on testnet | [`CB5KL4…CQDN`](https://stellar.expert/explorer/testnet/contract/CB5KL4C6ZDISEYUX34Q56YXBZRDTIZ7OXDOZK2G6CBFEVQQC4TGFCQDN) |
-| USDC | **Test token** | A Stellar asset issued by the StackUp admin account ([`GC4EAR…7FPS`](https://stellar.expert/explorer/testnet/account/GC4EARUOMPX5FQKJ5OOFW3X744Q4FBP5EMLWFLAKIUEUDUKFZAGA7FPS)), wrapped as a Soroban token ([`CBWQCY…M3RR`](https://stellar.expert/explorer/testnet/contract/CBWQCYU7IUGFPMG6OKBYPZER52J4CRRA7R6XW4AAMEWWVKBHW3GXM3RR)). It is not Circle's USDC and has no real value. |
+| Circle contract | **Real**, deployed on testnet | [`CAB6PB…TNUG`](https://stellar.expert/explorer/testnet/contract/CAB6PBSUEC76F5JW7FMGBK5WNAOLIU4BM4HRS7GPSOBVDWNGX5BQTNUG) |
+| Vault contract | **Real**, deployed on testnet | [`CBHA35…VHZR`](https://stellar.expert/explorer/testnet/contract/CBHA356QLHATWPYAFCA23F5YCAXZSYI6NP6NNQLBUC6HDXIMZTTJVHZR) |
+| USDC | **Test token** | A Stellar asset issued by the StackUp admin account ([`GCCOMV…3BAI`](https://stellar.expert/explorer/testnet/account/GCCOMVKEYEMQ55GIZD7H7OODU7IEY2XNNHZOWO4O4JXWCB2JAZHD3BAI)), wrapped as a Soroban token ([`CCS76I…AWIV`](https://stellar.expert/explorer/testnet/contract/CCS76IKFKVV5ZSYCSBO4LF2EPE5YMOMO3UE5XX2GRDIOXHKAJ5PHAWIV)). It is not Circle's USDC and has no real value. |
 | Wallet signing | **Real** | Stellar Wallets Kit (Freighter, xBull, …) signs real testnet transactions. |
 | Persona demo signer | **Demo shortcut** | `/api/demo/sign` signs as Alice, Bob, Carol, Dave or Admin with keys held on the server, so a demo needs no wallet. Testnet only. |
 | Proof of Savings | **Real on-chain data** | Balances, deposits and member records are read from contract storage; history and charts come from contract events through Soroban RPC. There is no database. |
@@ -28,7 +29,7 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 | XLM fair-price check (Spend) | **Real oracle data** | When you pay a Gaian quote with XLM, Spend compares Reflector's XLM price with what Stellar's exchange would charge right now. |
 | Safe Pay escrow | **Real**, Trustless Work testnet | Real Trustless Work escrow contracts on testnet, in **Circle's testnet USDC**, paid from the wallet (not vault savings). Trustless Work takes a **0.3% fee on release**. The school is a fictional demo persona. Proof: escrow [`CDDFQT…IZ2Q`](https://stellar.expert/explorer/testnet/contract/CDDFQTNJU3TRKRUPRXC6YMV4JQYB26BEJU36DDVOWY65BHPFZZ6YIZ2Q), release [`4d2fe1…33d5`](https://stellar.expert/explorer/testnet/tx/4d2fe1ab7ff10d315a627a710472cd47e4b0fb3cb0a1990d852136f968fb33d5). |
 
-These IDs are the current deployment in `web/.env.local`; `REDEPLOY=1 ./scripts/setup.sh` creates new ones. The app's `/trust` page always links the live addresses.
+These IDs are the reference deployment of the current contracts (17 December 2026). `setup.sh` gives each developer their own contracts and saves the addresses in `web/.env.local`, so yours will differ. The app's `/trust` page always links the live addresses.
 
 ### Stellar ecosystem tools
 
@@ -155,10 +156,10 @@ scripts/
   seed-clean.sh    fresh contracts only: one finished circle, one ongoing circle, one vault
   fix-bindings.mjs strips .js import suffixes from generated bindings
 web/
-  app/(marketing)  landing page
+  app/(marketing)  landing page, how it works, simulator, trust, about, FAQ
   app/(app)        home, circles, vaults, send, spend, proof
   app/api          demo signer, faucet, Gaian route handlers
-  components/      UI kit, circle ring, tx sheet, certificate, …
+  components/      UI kit, circle ring, poke pop-up, garden, simulator, tx sheet, certificate, …
   lib/             stellar, events, queries, actions, gaian, bindings, …
 ```
 
@@ -171,7 +172,7 @@ web/
 | Rust | 1.100+ with the `wasm32v1-none` target | `rustup target add wasm32v1-none` |
 | Stellar CLI | 30.x | <https://developers.stellar.org/docs/tools/cli/install-cli> |
 | Node.js | 20+ (npm 10+) | <https://nodejs.org> |
-| bash + curl | any | macOS/Linux built-in; Git Bash on Windows |
+| bash + curl | any (macOS's built-in bash 3.2 works) | macOS/Linux built-in; Git Bash on Windows |
 
 ---
 
@@ -182,10 +183,10 @@ web/
 cd contracts && cargo test && cd ..
 
 # 2. Testnet: identities, deploy, test USDC, bindings, web/.env.local
-./scripts/setup.sh
+bash scripts/setup.sh
 
 # 3. Demo data (run this right before you present: see the demo script)
-./scripts/seed-demo.sh
+bash scripts/seed-demo.sh     # or seed-clean.sh on fresh contracts, to also show a finished circle
 
 # 4. Web app
 cd web
@@ -195,7 +196,7 @@ npm run dev            # http://localhost:3000
 
 **`setup.sh`** is idempotent. Run it again and it reuses the deployed contracts and the USDC asset, and tops every persona back up to 10,000 USDC.
 
-- `REDEPLOY=1 ./scripts/setup.sh` deploys fresh contracts.
+- `REDEPLOY=1 bash scripts/setup.sh` deploys fresh contracts.
 - These Stellar CLI identities are created on first run:
   - `admin`, the USDC issuer
   - the four personas: `alice`, `bob`, `carol`, `dave`
@@ -346,12 +347,14 @@ The app runs on Next.js 16 (App Router, Turbopack, Cache Components), React 19, 
 
 | Route | Screen |
 |---|---|
-| `/` | Marketing home: hero, live testnet stats, the problem, the four products, a circle payout calculator, remittances, FAQ |
+| `/` | Marketing home: hero, live testnet stats, the problem, the four products, a circle payout calculator, remittances, the top questions |
 | `/how-it-works` | Every circle and vault rule in plain words, the Gaian flow, and a contract-function reference for developers |
+| `/simulator` | Paluwagan Simulator: a one-minute guessing game about a four-person circle where someone stops paying. Runs in the browser with the circle contract's rules (`web/lib/simulator.ts`); no wallet, chain or money |
+| `/faq` | All questions by topic (`web/components/site/faq-items.tsx`). Every answer has its own link, e.g. `/faq#poke` |
 | `/trust` | What the contracts guarantee, the live contract addresses with stellar.expert links, the test suite, and known limits |
 | `/about` | The savings traditions StackUp builds on, its principles, and "Try as …" buttons for each demo persona |
 | `/home` | Total saved (in your currency), savings chart, your circles and vaults, activity: your money plus milestones of your circles (created, joined, started, finished, cancelled) and guardian requests; alerts to pay, pay out, repay debt and claim |
-| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim (collateral plus any shortfall share), repay or top up collateral with a confirm step, debt and short pots shown per member and per round, cancel while forming (creator), Activity tab with the circle's full event history |
+| `/circles`, `/circles/new`, `/circles/[id]` | Circle list; poke members who haven't paid, with a pop-up for whoever was poked; the Barkada Garden; 3-step create wizard (drag to reorder payout order); live circle ring with countdown, contribute / payout / claim (collateral plus any shortfall share), repay or top up collateral with a confirm step, debt and short pots shown per member and per round, cancel while forming (creator), Activity tab with the circle's full event history |
 | `/vaults`, `/vaults/new`, `/vaults/[id]` | Vault list; create wizard (target, unlock, guardians, penalty); progress ring with 25/50/75/100% milestone markers (with USDC amounts) and a one-time celebration when the goal is reached, memo wall, withdraw / early withdraw / emergency, vault history (withdrawals, emergency requests, approvals and revokes), *Share with family* panel with QR code and link (`/vaults/[id]#share`) |
 | `/send`, `/send/[vaultId]` | Top up anyone's vault with a memo, with the amount shown in local currency. If your only vaults are your own, it explains why and links to each vault's share panel |
 | `/spend` | Scan a QR Ph / VietQR code (camera or sample), get a quote, pay from USDC (or XLM in live mode, with a Reflector fair-price check), track the order |
@@ -542,7 +545,7 @@ Country flags (🇵🇭 🇨🇭 🇻🇳 🇦🇪) use a self-hosted flag-only 
 
 ## Screenshots
 
-Captured on Stellar testnet with the seeded demo data, in light mode at 1440×900 unless noted.
+Taken before poke, Barkada Garden and the simulator were added. Captured on Stellar testnet with the seeded demo data, in light mode at 1440×900 unless noted.
 
 **Landing:** the marketing home with live testnet stats.
 
@@ -624,6 +627,8 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
   - The network passphrase isn't testnet.
   - The persona name is unknown.
   - The transaction's source account isn't that persona's address (403).
+
+  It has no login and doesn't check *what* the transaction does, so anyone who can reach the app can sign as any persona, including `admin`. Run it locally, or lock the route down before you host the app publicly.
 - **`/api/demo/faucet`** mints only on testnet, and only when the balance is under 5,000 USDC.
 - **Gaian credentials** are read only in route handlers. In live mode they are never bundled into client code.
 - **Scripts:** `scripts/_common.sh` exits unless `NETWORK=testnet`.
@@ -647,8 +652,9 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 
 | Symptom | Fix |
 |---|---|
-| "StackUp isn't configured yet" banner | Run `./scripts/setup.sh`, then restart `npm run dev`. |
+| The app can't load circles after pulling new code | The contracts changed. Run `REDEPLOY=1 bash scripts/setup.sh`, seed again and restart `npm run dev`. Old circles and vaults don't carry over. |
+| "StackUp isn't configured yet" banner | Run `bash scripts/setup.sh`, then restart `npm run dev`. |
 | *Round not over yet* (#13) right after the countdown hits 0 | Ledger time trails wall-clock time by a few seconds. The UI follows the ledger clock; wait a moment and press **Pay out** again. |
 | Activity or Proof history is empty | The RPC node keeps about 7 days of events. Re-run `seed-demo.sh` for fresh activity. Balances and deposits always come from contract storage. |
 | Friendbot errors in `setup.sh` | Testnet Friendbot is rate-limited. Wait a minute and re-run (the script is idempotent). |
-| Testnet was reset | `REDEPLOY=1 ./scripts/setup.sh && ./scripts/seed-demo.sh` |
+| Testnet was reset | `REDEPLOY=1 bash scripts/setup.sh && bash scripts/seed-demo.sh` |

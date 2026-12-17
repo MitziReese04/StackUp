@@ -20,9 +20,10 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     title: "Learn",
     links: [
       { href: "/how-it-works", label: "How it works" },
+      { href: "/simulator", label: "Paluwagan Simulator" },
       { href: "/trust", label: "Trust & security" },
       { href: "/about", label: "About StackUp" },
-      { href: "/#faq", label: "FAQ" },
+      { href: "/faq", label: "FAQ" },
     ],
   },
   {

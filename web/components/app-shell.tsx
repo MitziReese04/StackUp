@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
 import { BalancePill, CurrencySelect, PersonaSwitcher, ThemeToggle } from "./persona-switcher";
 import { PersonaGate } from "./persona-gate";
+import { PokePopup } from "./poke-popup";
 
 const NAV = [
   { href: "/home", label: "Home", icon: House },
@@ -229,6 +230,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           )}
         </div>
       </nav>
+      {isConfigured && hydrated && <PokePopup />}
       <CreateMenu open={menu} onClose={() => setMenu(false)} />
     </div>
   );

@@ -13,9 +13,10 @@ import { TryDemoButton } from "./cta";
 export const SITE_NAV = [
   { href: "/#features", label: "Product" },
   { href: "/how-it-works", label: "How it works" },
+  { href: "/simulator", label: "Simulator" },
   { href: "/trust", label: "Trust & security" },
   { href: "/about", label: "About" },
-  { href: "/#faq", label: "FAQ" },
+  { href: "/faq", label: "FAQ" },
 ];
 
 function isActive(pathname: string, href: string) {

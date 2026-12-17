@@ -31,6 +31,9 @@ fi
 
 addr() { stellar keys address "$1"; }
 
+# Uppercase. (macOS ships bash 3.2, which has no ${var^^}.)
+upper() { printf '%s' "$1" | tr '[:lower:]' '[:upper:]'; }
+
 # Read KEY=value from web/.env.local
 env_get() {
   [[ -f "$ENV_FILE" ]] || return 0
