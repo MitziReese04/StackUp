@@ -5,6 +5,7 @@
 StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
 
 - **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically. If someone never joins, the creator can cancel and everyone who joined is refunded.
+- **Poke and Barkada Garden.** Tap a member who hasn't paid to send a friendly preset reminder. Each circle shares a plant that grows with every payment, wilts on an unpaid miss, and flowers when the circle finishes.
 - **Goal vaults.** You lock savings until a date. Family anywhere can top the vault up with a memo. Leaving early costs a penalty, which goes to a charity address. Guardians can approve a penalty-free emergency release, which covers one withdrawal.
 - **Proof of Savings.** Every vault and member gets a public certificate, built only from on-chain state and events. There is no database.
 - **Spend.** Scan a QR Ph or VietQR code and pay in pesos or đồng straight from your USDC, through the Gaian adapter (mock mode by default).

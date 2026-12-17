@@ -92,7 +92,8 @@ export default function HomePage() {
         const left = Number(c.round_deadline) - now;
         const pokes = pokesFor(c, me.address, events.data ?? []);
         const due = `Round ${c.round + 1} of ${c.members.length} · ${Number(c.contribution) / 1e7} USDC`;
-        list.push({
+        // Payments someone poked you about come first.
+        list[pokes.length ? "unshift" : "push"]({
           key: `pay-${c.id}`,
           node: (
             <AlertCard

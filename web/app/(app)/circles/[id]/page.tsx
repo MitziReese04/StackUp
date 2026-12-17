@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AddressChip } from "@/components/address";
 import { ActivityFeed } from "@/components/cards";
 import { Amount } from "@/components/amount";
+import { CircleGarden } from "@/components/circle-garden";
 import { CircleRing } from "@/components/circle-ring";
 import { EmptyState } from "@/components/empty-state";
 import { PokeSheet } from "@/components/poke-sheet";
@@ -126,13 +127,15 @@ export default function CircleDetailPage() {
             <li className="flex items-center gap-1.5"><span className="flex size-4 items-center justify-center rounded-full bg-coral-500 text-white"><TriangleAlert className="size-2.5" /></span> Missed a round</li>
           </ul>
           {targets.length > 0 && (
-            <p className="mt-3 flex items-center gap-1.5 text-center text-small text-muted">
-              <Pointer className="size-4 shrink-0" aria-hidden /> Tap someone who hasn&apos;t paid to send a friendly poke.
+            <p className="mt-3 text-center text-small text-muted">
+              <Pointer className="mr-1 inline size-4 align-text-bottom" aria-hidden /> Tap someone who hasn&apos;t paid to send a friendly poke.
             </p>
           )}
         </Card>
         <ActionPanel b={b} now={now} />
       </div>
+
+      <CircleGarden b={b} me={me?.address} />
 
       <Tabs defaultValue="rounds">
         <TabsList>
