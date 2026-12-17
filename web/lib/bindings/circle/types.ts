@@ -13,6 +13,23 @@ export interface JoinedEvent {
 }
 
 /**
+ * Event: Nudged
+ */
+export interface NudgedEvent {
+  name: "Nudged";
+  data: {
+    circle_id: number;
+    to: string;
+    from?: string;
+    round?: number;
+    /**
+     * Index of the preset message.
+     */
+    message?: number;
+  };
+}
+
+/**
  * Event: Payout
  */
 export interface PayoutEvent {
@@ -22,7 +39,7 @@ export interface PayoutEvent {
     recipient: string;
     round?: number;
     /**
-     * What the recipient actually received.
+     * What was paid to the recipient (or set aside for them, see `FundsHeld`).
      */
     amount?: bigint;
     /**
@@ -60,6 +77,18 @@ export interface DefaultedEvent {
      * Part of the missed contribution added to the member's debt.
      */
     uncovered?: bigint;
+  };
+}
+
+/**
+ * Event: FundsHeld
+ */
+export interface FundsHeldEvent {
+  name: "FundsHeld";
+  data: {
+    circle_id: number;
+    member: string;
+    amount?: bigint;
   };
 }
 
@@ -130,7 +159,11 @@ export const CircleError = {
   18 : { message: "NotCreator" },
   19 : { message: "CreatorNotMember" },
   20 : { message: "NothingToRepay" },
-  21 : { message: "OutstandingDebt" }
+  21 : { message: "OutstandingDebt" },
+  22 : { message: "CannotNudgeSelf" },
+  23 : { message: "AlreadyNudged" },
+  24 : { message: "InvalidMessage" },
+  25 : { message: "NothingHeld" }
 }
 
 /**
@@ -144,6 +177,10 @@ export interface MemberStats {
    */
   debt: bigint;
   defaulted: boolean;
+  /**
+   * Money owed to this member that couldn't be delivered. Collected with `claim_held`.
+   */
+  held: bigint;
   joined: boolean;
   /**
    * Last round paid, stored as `round + 1` (0 = never paid).
@@ -192,6 +229,18 @@ export interface DebtSettledEvent {
 }
 
 /**
+ * Event: HeldClaimed
+ */
+export interface HeldClaimedEvent {
+  name: "HeldClaimed";
+  data: {
+    circle_id: number;
+    member: string;
+    amount?: bigint;
+  };
+}
+
+/**
  * Enum: CircleStatus
  */
 export enum CircleStatus {
@@ -227,7 +276,11 @@ export interface PayoutRecord {
   debt_settled: bigint;
   defaults: number;
   /**
-   * What the recipient actually received.
+   * True if the transfer failed and `net` was set aside.
+   */
+  held: boolean;
+  /**
+   * What was paid to the recipient, or set aside for them if `held`.
    */
   net: bigint;
   recipient: string;
@@ -337,5 +390,5 @@ export interface CollateralRefundedEvent {
     amount?: bigint;
   };
 }
-    export type ContractEvent = JoinedEvent | PayoutEvent | RepaidEvent | DefaultedEvent | ContributedEvent | DebtSettledEvent | CircleCreatedEvent | CircleStartedEvent | CircleFinishedEvent | CircleCancelledEvent | ShortfallClaimedEvent | CollateralClaimedEvent | CollateralRefilledEvent | CollateralRefundedEvent;
+    export type ContractEvent = JoinedEvent | NudgedEvent | PayoutEvent | RepaidEvent | DefaultedEvent | FundsHeldEvent | ContributedEvent | DebtSettledEvent | HeldClaimedEvent | CircleCreatedEvent | CircleStartedEvent | CircleFinishedEvent | CircleCancelledEvent | ShortfallClaimedEvent | CollateralClaimedEvent | CollateralRefilledEvent | CollateralRefundedEvent;
     

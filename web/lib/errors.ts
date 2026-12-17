@@ -22,6 +22,10 @@ export const CIRCLE_ERRORS: Record<number, string> = {
   19: "You need to be one of the circle's members to create it.",
   20: "There's nothing to repay: you have no debt and your collateral is full.",
   21: "Repay what you owe this circle first, then you can claim.",
+  22: "You can't poke yourself.",
+  23: "You've already poked them this round. Give them a little time.",
+  24: "Pick one of the preset messages.",
+  25: "There's no money set aside for you in this circle.",
 };
 
 export const VAULT_ERRORS: Record<number, string> = {

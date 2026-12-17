@@ -34,6 +34,9 @@ export const CIRCLE_EVENT_NAMES = [
   "CircleFinished",
   "CollateralRefunded",
   "CircleCancelled",
+  "Nudged",
+  "FundsHeld",
+  "HeldClaimed",
 ] as const satisfies readonly CircleChainEvent["name"][];
 
 export const VAULT_EVENT_NAMES = [
