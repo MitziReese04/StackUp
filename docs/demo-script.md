@@ -19,6 +19,7 @@ The seeded "Barkada Circle" has all four members joined, and **only Dave has alr
 | 0:20 | Alice 🇵🇭 | **Home** | Total saved in PHP, savings chart, the circle and the vault. |
 | 0:35 | Alice | **Barkada Circle**, then **Contribute** | Transaction sheet: Preparing → Sign → Sending → Confirmed. Alice's seat on the ring turns green. "Dave in Dubai already paid." |
 | 0:55 | Bob 🇨🇭 | Switch persona, then **Contribute** | "Bob pays from Zurich. Same USDC, no FX desk." Carol doesn't pay. |
+| 1:05 | Bob | Tap **Carol** on the ring → **Poke Carol** | "No awkward group chat: one friendly kalabit." Optional. To show the happy path instead, switch to Carol, open her poke on Home and **Pay**: the Barkada Garden grows a leaf. |
 | 1:10 | anyone | After the countdown, **Pay out** | Alice receives the full 200 USDC pot (confetti). Carol's seat shows she missed. "Nobody had to chase Carol: her collateral covered her share." |
 | 1:25 | Carol 🇻🇳 | **Barkada Circle** → **Top up collateral** | "Her collateral is used up, so the app asks her to top it back up. If she doesn't, her own pot does it first when her turn comes: she'd get 150 instead of 200, and the 50 comes back to her at the end. Miss again with no collateral and it becomes debt that her pot pays off before she sees a cent." Optional; skip if short on time. |
 | 1:40 | Bob | **Send** → Alice's Tuition, 50 USDC, memo "Para sa libro 📚" | The memo appears on Alice's memo wall. |
