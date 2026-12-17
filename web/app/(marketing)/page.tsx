@@ -171,11 +171,11 @@ export default function Landing() {
                 <br />
                 Across borders.
                 <br />
-                <span className="text-lime-300">No trust required.</span>
+                <span className="text-lime-300">Less trust required.</span>
               </h1>
               <p className="mt-5 max-w-lg text-[17px] leading-7 text-white/80">
-                Savings circles and locked goals with rules that enforce themselves, so nobody can run off with the
-                pot.
+                Savings circles and locked goals with rules that enforce themselves, and a public record of who
+                pays.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <TryDemoButton />
