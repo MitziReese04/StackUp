@@ -634,6 +634,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "held"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "joined"
                     },
                     "val": {

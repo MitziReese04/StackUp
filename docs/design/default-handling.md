@@ -210,6 +210,7 @@ At every point:
 token.balance(contract) == Σ members.collateral_left   (collateral_claimed == false)
                          + c.pot                        (contributions this round)
                          + c.shortfall_pool
+                         + Σ members.held               (couldn't be delivered, see claim_held)
 ```
 
 How each function keeps it:
@@ -219,6 +220,8 @@ How each function keeps it:
 | `join` | +C in | collateral +C |
 | `contribute` | +C in | pot +C |
 | `payout` | −net out | pot → 0, collateral −covered +refill, pool +settled; and `net = pot + covered − settled − refill` |
+| `payout` or `cancel_circle`, transfer refused | nothing out | held +amount |
+| `claim_held` | −held out | held → 0 |
 | `repay` | +(debt + refill) in | pool +debt, collateral +refill |
 | `claim_collateral` | −(collateral + share) out | collateral −collateral, pool −share |
 | `cancel_circle` | −refunds out | collateral −refunds |
@@ -310,7 +313,7 @@ A helper `assert_conserved(&ctx, id)` checks the rule in section 7. The new test
 - `full_circle_no_defaults`: adds the new zero fields (`debt`, `pot_short`, `shortfall`) and the conservation checks.
 - `invalid_inputs_and_errors`: adds the `repay` and claim error paths.
 
-Implemented as 10 new circle tests (also `recipient_pot_settles_debt_then_refills`, `pot_smaller_than_debt_pays_nothing` and `partial_recovery_is_split_by_shortfall`), for **29 tests** in total: 21 circle + 8 vault.
+Implemented as 10 new circle tests (also `recipient_pot_settles_debt_then_refills`, `pot_smaller_than_debt_pays_nothing` and `partial_recovery_is_split_by_shortfall`), for **29 tests** in total: 21 circle + 8 vault at the time.
 
 ---
 

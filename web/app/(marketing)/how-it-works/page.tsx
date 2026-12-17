@@ -114,6 +114,7 @@ const CIRCLE_FNS = [
   ["repay", "Pay off debt and top collateral back up before your turn, or after the circle ends."],
   ["claim_collateral", "After the circle finishes, if you have no debt: your collateral plus any shortfall share."],
   ["nudge", "Remind a member who hasn't paid this round with a preset message. Once per sender each round; no money moves."],
+  ["claim_held", "Collect a pot or refund that couldn't be delivered, for example because your account had no USDC trustline."],
   ["cancel_circle", "Creator only, before the circle starts. Refunds everyone who joined."],
 ];
 
@@ -122,7 +123,7 @@ const VAULT_FNS = [
   ["deposit", "Anyone adds money with a memo of up to 64 characters."],
   ["withdraw", "Owner, after unlock, or once before unlock when an emergency is approved."],
   ["early_withdraw", "Owner, before unlock. Sends the penalty to its recipient."],
-  ["request_emergency", "Owner asks the guardians for a penalty-free release, with an optional reason."],
+  ["request_emergency", "Owner asks the guardians for a penalty-free release, with an optional reason. Asking again clears earlier approvals."],
   ["approve_emergency / revoke_emergency", "Guardians vote on an owner's request. One approval covers one penalty-free withdrawal."],
 ];
 

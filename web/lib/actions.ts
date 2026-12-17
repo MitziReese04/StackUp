@@ -69,15 +69,16 @@ export const circleActions = {
           caption:
             r.net === r.amount && r.shortfall === BigInt(0)
               ? `Pot for ${recipientName}`
-              : `Received by ${recipientName} · ${payoutBreakdown(
+              : `${r.held ? "Set aside for" : "Received by"} ${recipientName} · ${payoutBreakdown(
                   { gross: r.amount, shortfall: r.shortfall, debtSettled: r.debt_settled, refilled: r.refilled, net: r.net },
                   fmt,
                 )}`,
         },
-      successTitle: (r) => `🎉 ${recipientName} received ${r ? `${fmt(r.net)} ${T}` : "the pot"}`,
+      successTitle: (r) => (r?.held ? `Pot set aside for ${recipientName}` : `🎉 ${recipientName} received ${r ? `${fmt(r.net)} ${T}` : "the pot"}`),
       successText: (r) => {
         if (!r) return "The payout went through.";
         const parts: string[] = [];
+        if (r.held) parts.push("Their account can't receive USDC right now. They can collect it from the circle page once it can.");
         if (r.defaults === 0) parts.push("Everyone paid in full.");
         else if (r.shortfall === BigInt(0))
           parts.push(`${r.defaults} missed ${r.defaults === 1 ? "payment was" : "payments were"} covered by collateral.`);
@@ -114,6 +115,17 @@ export const circleActions = {
         parts.share > BigInt(0)
           ? `Includes ${formatUnits(parts.share)} ${T} recovered from members who missed rounds. 💚`
           : `${c.name} is complete. 💚`,
+    };
+  },
+
+  claimHeld(c: CircleInfo, held: bigint): TxOptions {
+    return {
+      title: `Collect your money · ${c.name}`,
+      kind: "circle",
+      amount: { units: held, tone: "gold", caption: "Set aside for you" },
+      action: (h) => h.send(() => circleClient(h.address).claim_held({ circle_id: c.id, member: h.address })),
+      successTitle: "Money collected",
+      successText: "It's in your wallet now. 💚",
     };
   },
 
@@ -157,7 +169,7 @@ export const circleActions = {
       },
       successTitle: "Circle cancelled",
       successText: (n: number) =>
-        n === 0 ? "Nobody had joined yet, so there was no collateral to return." : `Collateral returned to ${n} ${n === 1 ? "member" : "members"}.`,
+        n === 0 ? "There was no collateral to send back." : `Collateral returned to ${n} ${n === 1 ? "member" : "members"}.`,
     };
   },
 

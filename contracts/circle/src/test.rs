@@ -3,7 +3,7 @@ extern crate std;
 
 use super::*;
 use soroban_sdk::{
-    testutils::{Address as _, Ledger},
+    testutils::{Address as _, IssuerFlags, Ledger},
     token::{StellarAssetClient, TokenClient},
     Address, Env, String, Vec,
 };
@@ -88,16 +88,19 @@ fn advance(env: &Env, secs: u64) {
 }
 
 /// The contract's token balance always equals unclaimed collateral + this round's pot +
-/// the shortfall pool. Tests use one circle per contract, so the whole balance belongs to it.
+/// the shortfall pool + money held for members it couldn't be delivered to. Tests use one circle per contract, so the whole balance belongs to it.
 fn assert_conserved(ctx: &Ctx, id: u32) {
     let c = ctx.client.get_circle(&id);
     let mut collateral = 0;
+    let mut held = 0;
     for m in c.members.iter() {
-        collateral += ctx.client.get_member(&id, &m).collateral_left;
+        let s = ctx.client.get_member(&id, &m);
+        collateral += s.collateral_left;
+        held += s.held;
     }
     assert_eq!(
         ctx.token.balance(&ctx.client.address),
-        collateral + c.pot + c.shortfall_pool,
+        collateral + c.pot + c.shortfall_pool + held,
         "conservation broken"
     );
 }
@@ -1018,4 +1021,97 @@ fn nudge_rejects_invalid_calls() {
     // Nobody can nudge in someone else's name.
     ctx.env.set_auths(&[]);
     assert!(ctx.client.try_nudge(&id, a, b, &0).is_err());
+}
+
+/// Like `setup`, with a token whose issuer can freeze accounts (as real USDC can). A frozen
+/// account refuses transfers, the same way one without a trustline does.
+fn setup_freezable(n: usize) -> (Ctx<'static>, StellarAssetClient<'static>) {
+    let mut ctx = setup(n);
+    let admin = Address::generate(&ctx.env);
+    let sac = ctx.env.register_stellar_asset_contract_v2(admin);
+    sac.issuer().set_flag(IssuerFlags::RevocableFlag);
+    let asset = StellarAssetClient::new(&ctx.env, &sac.address());
+    for m in ctx.members.iter() {
+        asset.mint(m, &START_BALANCE);
+    }
+    ctx.token = TokenClient::new(&ctx.env, &sac.address());
+    (ctx, asset)
+}
+
+#[test]
+fn undeliverable_pot_is_held_and_circle_continues() {
+    let (ctx, asset) = setup_freezable(3);
+    let id = create_and_join(&ctx);
+    let pot = 3 * CONTRIBUTION;
+
+    pay_round_except(&ctx, id, &[]);
+    asset.set_authorized(&ctx.members[0], &false);
+    ctx.client.payout(&id);
+    assert_eq!(ctx.client.get_member(&id, &ctx.members[0]).held, pot);
+    let p = ctx.client.get_payouts(&id).get_unchecked(0);
+    assert!(p.held);
+    assert_eq!(p.net, pot);
+    assert_conserved(&ctx, id);
+
+    // Still frozen: claiming fails and the money stays held.
+    assert!(ctx.client.try_claim_held(&id, &ctx.members[0]).is_err());
+    assert_eq!(ctx.client.get_member(&id, &ctx.members[0]).held, pot);
+
+    // The others finish the circle without them.
+    for _ in 1..3 {
+        pay_round_except(&ctx, id, &[0]);
+        advance(&ctx.env, PERIOD + 1);
+        ctx.client.payout(&id);
+        assert_conserved(&ctx, id);
+    }
+    assert_eq!(ctx.client.get_circle(&id).status, CircleStatus::Finished);
+
+    // Once the account works again, they collect it, exactly once.
+    asset.set_authorized(&ctx.members[0], &true);
+    let before = ctx.token.balance(&ctx.members[0]);
+    assert_eq!(ctx.client.claim_held(&id, &ctx.members[0]), pot);
+    assert_eq!(ctx.token.balance(&ctx.members[0]), before + pot);
+    assert_eq!(
+        ctx.client.try_claim_held(&id, &ctx.members[0]),
+        Err(Ok(ce(CircleError::NothingHeld)))
+    );
+    assert_conserved(&ctx, id);
+}
+
+#[test]
+fn undeliverable_refund_does_not_block_cancel() {
+    let (ctx, asset) = setup_freezable(4);
+    let id = create(&ctx);
+    for m in &ctx.members[..3] {
+        ctx.client.join(&id, m);
+    }
+    asset.set_authorized(&ctx.members[1], &false);
+
+    assert_eq!(ctx.client.cancel_circle(&id, &ctx.creator), 2);
+    assert_eq!(ctx.client.get_circle(&id).status, CircleStatus::Cancelled);
+    assert_eq!(ctx.token.balance(&ctx.members[0]), START_BALANCE);
+    assert_eq!(ctx.token.balance(&ctx.members[2]), START_BALANCE);
+    assert_conserved(&ctx, id);
+
+    asset.set_authorized(&ctx.members[1], &true);
+    assert_eq!(ctx.client.claim_held(&id, &ctx.members[1]), CONTRIBUTION);
+    assert_eq!(ctx.token.balance(&ctx.members[1]), START_BALANCE);
+    assert_eq!(ctx.token.balance(&ctx.client.address), 0);
+}
+
+#[test]
+fn claim_held_needs_the_members_signature() {
+    let (ctx, asset) = setup_freezable(2);
+    let id = create_and_join(&ctx);
+    pay_round_except(&ctx, id, &[]);
+    asset.set_authorized(&ctx.members[0], &false);
+    ctx.client.payout(&id);
+    asset.set_authorized(&ctx.members[0], &true);
+
+    assert_eq!(
+        ctx.client.try_claim_held(&id, &Address::generate(&ctx.env)),
+        Err(Ok(ce(CircleError::NotMember)))
+    );
+    ctx.env.set_auths(&[]);
+    assert!(ctx.client.try_claim_held(&id, &ctx.members[0]).is_err());
 }

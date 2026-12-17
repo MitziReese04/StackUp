@@ -127,6 +127,21 @@ export default function HomePage() {
           ),
         });
       }
+      if (m.held > BigInt(0)) {
+        list.push({
+          key: `held-${c.id}`,
+          node: (
+            <AlertCard
+              icon={<HandCoins />}
+              badge="Set aside for you"
+              badgeTone="gold"
+              title={`Collect ${formatUnits(m.held)} USDC from ${c.name} #${c.id}`}
+              text="Your account couldn't receive USDC when it was sent."
+              action={<Button size="sm" variant="gold" disabled={busy} onClick={() => run(circleActions.claimHeld(c, m.held))}>Collect</Button>}
+            />
+          ),
+        });
+      }
       const money = memberMoney(b, me.address);
       if (money && money.debt > BigInt(0)) {
         list.push({

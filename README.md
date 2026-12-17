@@ -177,7 +177,7 @@ web/
 ## Quick start
 
 ```bash
-# 1. Contracts: unit tests (29 tests)
+# 1. Contracts: unit tests (35 tests)
 cd contracts && cargo test && cd ..
 
 # 2. Testnet: identities, deploy, test USDC, bindings, web/.env.local
@@ -214,7 +214,7 @@ npm run dev            # http://localhost:3000
 **Checks:**
 
 ```bash
-cd contracts && cargo test                     # 29 passed (21 circle + 8 vault)
+cd contracts && cargo test                     # 35 passed (26 circle + 9 vault)
 cd web && npm run lint && npm run build        # 0 errors
 ```
 
@@ -267,16 +267,17 @@ The shared rules for both contracts:
 | `claim_collateral(circle_id, member) -> i128` | member | After *Finished*, for members with no debt (`OutstandingDebt` otherwise): returns remaining collateral plus a pro-rata share of the shortfall pool for members whose pots were short. Can be called again if late repayments grow the pool. |
 | `repay(circle_id, member) -> i128` | member | Pays off all debt into the shortfall pool and, while *Active*, tops collateral back up to one contribution (`NothingToRepay` if there's nothing to pay). |
 | `cancel_circle(circle_id, caller) -> u32` | creator | Only while *Forming*, only by the creator (`NotCreator` otherwise). Refunds the collateral of every member who joined, sets the status to *Cancelled* and returns how many members were refunded. Use it when someone never joins. |
+| `claim_held(circle_id, member) -> i128` | member | Collects a pot or refund that couldn't be delivered (`NothingHeld` if there is none). If the token refuses a transfer during `payout` or `cancel_circle` (frozen account, missing trustline), the money is set aside as the member's `held` balance, so one account can't block the circle. Works in any status. |
 | `nudge(circle_id, from, to, message)` | from | A friendly poke ("kalabit"). Only while *Active*, between members, and only if `to` hasn't paid the current round. Each member can nudge each other member once per round. `message` is the index (0–3) of a preset text in `web/lib/poke.ts`; there is no free text because events are public. Moves no money. |
 | `get_circle`, `get_member`, `get_payouts`, `circles_of`, `circle_count` | — | Views. |
 
-**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`, `collateral_refunded` (one per refunded member), `circle_cancelled`, `debt_settled`, `collateral_refilled`, `repaid`, `shortfall_claimed`, `nudged`. `defaulted` carries `covered` and `uncovered`; `payout` carries what the recipient received (`amount`), the gross `pot` and the `shortfall`.
+**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`, `collateral_refunded` (one per refunded member), `circle_cancelled`, `debt_settled`, `collateral_refilled`, `repaid`, `shortfall_claimed`, `nudged`, `funds_held`, `held_claimed`. `defaulted` carries `covered` and `uncovered`; `payout` carries what was paid to the recipient, or set aside for them if a `funds_held` event comes with it (`amount`), the gross `pot` and the `shortfall`.
 
 **Statuses:** `0` Forming · `1` Active · `2` Finished · `3` Cancelled.
 
-**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim · `18` NotCreator · `19` CreatorNotMember · `20` NothingToRepay · `21` OutstandingDebt · `22` CannotNudgeSelf · `23` AlreadyNudged · `24` InvalidMessage. (`15` is no longer emitted: debt, not default history, now blocks claims.)
+**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim · `18` NotCreator · `19` CreatorNotMember · `20` NothingToRepay · `21` OutstandingDebt · `22` CannotNudgeSelf · `23` AlreadyNudged · `24` InvalidMessage · `25` NothingHeld. (`15` is no longer emitted: debt, not default history, now blocks claims.)
 
-**Debts and shortfalls.** The contract keeps `token balance = unclaimed collateral + this round's pot + shortfall pool` at all times; the default-handling tests check it after every step. A one-time covered miss ends at net zero for the member (their own pot refills the collateral) but stays on their public record. Full design and worked examples: [docs/design/default-handling.md](docs/design/default-handling.md).
+**Debts and shortfalls.** The contract keeps `token balance = unclaimed collateral + this round's pot + shortfall pool + held money` at all times; the default-handling tests check it after every step. A one-time covered miss ends at net zero for the member (their own pot refills the collateral) but stays on their public record. Full design and worked examples: [docs/design/default-handling.md](docs/design/default-handling.md).
 
 ### `stackup-vault`
 
@@ -286,7 +287,7 @@ The shared rules for both contracts:
 | `deposit(vault_id, from, amount, memo)` | from | **Anyone** can deposit. The memo is 64 chars or fewer and is stored on-chain with the depositor and the time. |
 | `withdraw(vault_id, amount)` | owner | After `unlock_time`, or before it once guardians approved an emergency. Using the emergency consumes it: the approval, request, reason and approvals reset, so one approval = one penalty-free withdrawal. |
 | `early_withdraw(vault_id, amount) -> penalty` | owner | Before unlock, `penalty_bps` of the amount goes to `penalty_to`. The penalty is 0 if the vault is unlocked or an emergency has been approved; using an approved emergency before unlock consumes it, as in `withdraw`. |
-| `request_emergency(vault_id, reason)` | owner | Asks the guardians for a penalty-free release (reason ≤ 120 chars). |
+| `request_emergency(vault_id, reason)` | owner | Asks the guardians for a penalty-free release (reason ≤ 120 chars). Asking again replaces the request and clears earlier approvals. |
 | `approve_emergency(vault_id, guardian)` / `revoke_emergency(vault_id, guardian)` | guardian | Approving requires an open emergency request (`EmergencyNotRequested` otherwise). Once approvals reach `threshold`, the emergency is approved. |
 | `get_vault`, `get_deposits(vault_id, start, limit)`, `vaults_of`, `vaults_funded_by`, `vault_count` | — | Views. |
 
@@ -296,7 +297,7 @@ The shared rules for both contracts:
 
 ### Tests
 
-29 unit tests: 21 for the circle contract (`contracts/circle/src/test.rs`) and 8 for the vault contract (`contracts/vault/src/test.rs`).
+35 unit tests: 26 for the circle contract (`contracts/circle/src/test.rs`) and 9 for the vault contract (`contracts/vault/src/test.rs`).
 
 | # | Test | Contract |
 |---|---|---|
@@ -329,6 +330,12 @@ The shared rules for both contracts:
 | 27 | `approve_requires_emergency_request`: guardians can't approve an emergency the owner never requested | vault |
 | 28 | `emergency_covers_one_early_withdraw`: one approval covers exactly one early withdrawal; a new request needs fresh approvals | vault |
 | 29 | `withdraw_after_unlock_keeps_emergency_state`: after unlock, withdrawals don't consume an approved emergency | vault |
+| 30 | `nudge_once_per_round_until_paid`: one poke per sender and target each round; not once they've paid | circle |
+| 31 | `nudge_rejects_invalid_calls`: outsiders, yourself, unknown messages, inactive circles, missing signature | circle |
+| 32 | `undeliverable_pot_is_held_and_circle_continues`: a frozen recipient's pot is set aside, the circle finishes, they collect it once | circle |
+| 33 | `undeliverable_refund_does_not_block_cancel`: everyone else is refunded; the frozen member collects later | circle |
+| 34 | `claim_held_needs_the_members_signature` | circle |
+| 35 | `new_request_clears_earlier_approvals`: changing the reason starts the guardian vote again | vault |
 
 ---
 
@@ -599,7 +606,7 @@ Captured on Stellar testnet with the seeded demo data, in light mode at 1440×90
 ## Known limits
 
 - Testnet only, with a test USDC token. Nothing here has real value.
-- The contracts are tested (29 unit tests) but have not had an independent security audit.
+- The contracts are tested (35 unit tests) but have not had an independent security audit.
 - Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated. Live mode talks to Gaian's **sandbox**, which settles in Circle's testnet USDC, so vault savings (StackUp test USDC) can only be spent in mock mode. The Gaian account routes have no login: anyone can request a verification link for any address (throttled), and wallet ownership isn't proven.
 - Collateral covers one missed round per member. Further misses become debt that the member's own pot pays off first, or that they repay. A member who has already received the pot and never repays leaves later recipients short; they share whatever is recovered.
 - **Event history is limited.** The Soroban RPC node keeps only about 7 days of events, so older activity drops out of feeds, charts and certificates. Keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage and are never lost.
