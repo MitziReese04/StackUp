@@ -466,7 +466,8 @@ impl VaultContract {
         penalty
     }
 
-    /// Owner asks guardians to unlock the vault early without a penalty.
+    /// Owner asks guardians to unlock the vault early without a penalty. Asking again replaces
+    /// the request and clears approvals, so guardians only ever approve the reason they saw.
     pub fn request_emergency(env: Env, vault_id: u32, reason: String) {
         let mut v = load_vault(&env, vault_id);
         v.owner.require_auth();
@@ -481,6 +482,7 @@ impl VaultContract {
         }
         v.emergency_requested = true;
         v.emergency_reason = reason.clone();
+        v.approvals = Vec::new(&env);
         save_vault(&env, &v);
         EmergencyRequested { vault_id, reason }.publish(&env);
     }

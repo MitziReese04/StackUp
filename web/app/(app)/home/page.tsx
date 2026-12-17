@@ -22,6 +22,7 @@ import { formatLocal } from "@/lib/rates";
 import { useRates } from "@/lib/use-rates";
 import { activityFor } from "@/lib/activity";
 import { savingsSeries, totalsFor } from "@/lib/savings";
+import { pokesFor, type Poke } from "@/lib/poke";
 import { useApp, useMe } from "@/lib/store";
 import { purposeOf, safePay } from "@/lib/safe-pay";
 
@@ -89,7 +90,10 @@ export default function HomePage() {
       }
       if (c.status === CircleStatus.Active && m.joined && !m.paid_this_round) {
         const left = Number(c.round_deadline) - now;
-        list.push({
+        const pokes = pokesFor(c, me.address, events.data ?? []);
+        const due = `Round ${c.round + 1} of ${c.members.length} · ${Number(c.contribution) / 1e7} USDC`;
+        // Payments someone poked you about come first.
+        list[pokes.length ? "unshift" : "push"]({
           key: `pay-${c.id}`,
           node: (
             <AlertCard
@@ -97,7 +101,8 @@ export default function HomePage() {
               badge={left > 0 ? `Contribution due in ${formatCountdown(left)}` : "Overdue — pay now"}
               badgeTone={left > 0 ? "lime" : "coral"}
               title={`${c.name} #${c.id}`}
-              text={`Round ${c.round + 1} of ${c.members.length} · ${Number(c.contribution) / 1e7} USDC`}
+              text={due}
+              note={pokes.length > 0 && <PokeNote pokes={pokes} />}
               action={<Button size="sm" disabled={busy} onClick={() => run(circleActions.contribute(c))}>Pay</Button>}
             />
           ),
@@ -119,6 +124,21 @@ export default function HomePage() {
                   Pay out
                 </Button>
               }
+            />
+          ),
+        });
+      }
+      if (m.held > BigInt(0)) {
+        list.push({
+          key: `held-${c.id}`,
+          node: (
+            <AlertCard
+              icon={<HandCoins />}
+              badge="Set aside for you"
+              badgeTone="gold"
+              title={`Collect ${formatUnits(m.held)} USDC from ${c.name} #${c.id}`}
+              text="Your account couldn't receive USDC when it was sent."
+              action={<Button size="sm" variant="gold" disabled={busy} onClick={() => run(circleActions.claimHeld(c, m.held))}>Collect</Button>}
             />
           ),
         });
@@ -214,7 +234,7 @@ export default function HomePage() {
       });
     }
     return list;
-  }, [circles.data, allVaults.data, escrows.data, me.address, now, busy, run]);
+  }, [circles.data, allVaults.data, escrows.data, events.data, me.address, now, busy, run]);
 
   const loading = circles.isLoading || vaults.isLoading;
   const hasStuff = (circles.data?.length ?? 0) + (vaults.data?.length ?? 0) > 0;
@@ -366,12 +386,26 @@ export default function HomePage() {
   );
 }
 
+function PokeNote({ pokes }: { pokes: Poke[] }) {
+  const [p, ...rest] = pokes;
+  return (
+    <p className="mt-2 rounded-[12px] bg-lime-300/30 px-3 py-2 text-small text-ink">
+      <strong>
+        {nameOf(p.from)}
+        {rest.length > 0 && ` and ${rest.length} other${rest.length === 1 ? "" : "s"}`} poked you:
+      </strong>{" "}
+      {p.message}
+    </p>
+  );
+}
+
 function AlertCard({
   icon,
   badge,
   badgeTone = "lime",
   title,
   text,
+  note,
   action,
 }: {
   icon: React.ReactNode;
@@ -379,6 +413,7 @@ function AlertCard({
   badgeTone?: "lime" | "gold" | "coral" | "amber";
   title: string;
   text: string;
+  note?: React.ReactNode;
   action: React.ReactNode;
 }) {
   const tone = {
@@ -396,6 +431,7 @@ function AlertCard({
         <span className={`num inline-block rounded-full px-2 py-0.5 text-[11px] font-bold ${tone}`}>{badge}</span>
         <p className="mt-1 truncate font-semibold text-ink">{title}</p>
         <p className="truncate text-small text-muted">{text}</p>
+        {note}
       </div>
       {action}
     </Card>

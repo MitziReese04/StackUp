@@ -3,6 +3,7 @@
 
 import { circleNamesFrom, type ChainEvent, type CircleChainEvent, type VaultChainEvent } from "./events";
 import { formatDate, formatRelative, formatUnits } from "./format";
+import { pokeText } from "./poke";
 import type { CircleBundle, VaultInfo } from "./queries";
 
 export type ActivityKind =
@@ -18,6 +19,7 @@ export type ActivityKind =
   | "finish"
   | "cancel"
   | "alert"
+  | "poke"
   | "revoke";
 
 export interface Activity {
@@ -40,7 +42,15 @@ export interface FeedContext {
   circles?: CircleBundle[];
 }
 
+/** Payouts and refunds the token refused; the money was set aside instead. Keyed by tx and member. */
+function heldKeys(events: ChainEvent[]): Set<string> {
+  const out = new Set<string>();
+  for (const e of events) if (e.contract === "circle" && e.name === "FundsHeld") out.add(`${e.txHash}:${e.data.member}`);
+  return out;
+}
+
 interface Resolved extends FeedContext {
+  held: Set<string>;
   circleName: (id: number) => string;
   circleRounds: (id: number) => number | undefined;
 }
@@ -55,6 +65,7 @@ function resolve(ctx: FeedContext, events: ChainEvent[]): Resolved {
   }
   return {
     ...ctx,
+    held: heldKeys(events),
     circleName: (id) => names.get(id) ?? `Circle #${id}`,
     circleRounds: (id) => sizes.get(id),
   };
@@ -122,6 +133,8 @@ function circleRow(e: CircleChainEvent, all: ChainEvent[], r: Resolved, viewer?:
       };
     case "Payout": {
       const short = (e.data.shortfall ?? zero) > zero ? ` · the pot was ${usdc(e.data.shortfall)} short` : "";
+      if (r.held.has(`${e.txHash}:${e.data.recipient}`))
+        return { ...base, kind: "info", title: `Round ${(e.data.round ?? 0) + 1} pot is set aside for ${e.data.recipient === viewer ? "you" : r.nameOf(e.data.recipient)}${short}` };
       return { ...base, kind: "payout", title: `${who(e.data.recipient)} received the round ${(e.data.round ?? 0) + 1} pot${short}`, amount: e.data.amount };
     }
     case "Defaulted": {
@@ -165,6 +178,17 @@ function circleRow(e: CircleChainEvent, all: ChainEvent[], r: Resolved, viewer?:
       const refunds = n === 0 ? "nobody had joined yet" : `collateral returned to ${n} ${n === 1 ? "member" : "members"}`;
       return { ...base, kind: "cancel", title: `${name} was cancelled · ${refunds}` };
     }
+    case "FundsHeld":
+      return { ...base, kind: "alert", title: `${usdc(e.data.amount)} couldn't reach ${e.data.member === viewer ? "your" : `${r.nameOf(e.data.member)}'s`} account, so it was set aside` };
+    case "HeldClaimed":
+      return { ...base, kind: "in", title: `${who(e.data.member)} collected money that was set aside`, amount: e.data.amount };
+    case "Nudged":
+      return {
+        ...base,
+        kind: "poke",
+        title: `${e.data.from ? who(e.data.from) : "Someone"} poked ${e.data.to === viewer ? "you" : r.nameOf(e.data.to)} about round ${(e.data.round ?? 0) + 1}`,
+        memo: pokeText(e.data.message),
+      };
     default:
       return null;
   }
@@ -253,14 +277,19 @@ export function activityFor(address: string, events: ChainEvent[], ctx: FeedCont
       const mine = myCircles.has(id);
       if (e.name === "Payout" && e.data.recipient === address) {
         const short = (e.data.shortfall ?? BigInt(0)) > BigInt(0) ? ` · ${usdc(e.data.shortfall)} short` : "";
-        out.push({ ...base, kind: "payout", title: `You received the ${name} pot${short}`, amount: e.data.amount, href });
+        if (r.held.has(`${e.txHash}:${address}`)) out.push({ ...base, kind: "info", title: `Your ${name} pot is set aside for you${short}`, href });
+        else out.push({ ...base, kind: "payout", title: `You received the ${name} pot${short}`, amount: e.data.amount, href });
       }
       else if (e.name === "Contributed" && e.data.member === address)
         out.push({ ...base, kind: "contribution", title: `You paid round ${(e.data.round ?? 0) + 1} · ${name}`, amount: e.data.amount, href });
       else if (
-        (e.name === "Defaulted" || e.name === "DebtSettled" || e.name === "CollateralRefilled" || e.name === "Repaid" || e.name === "ShortfallClaimed") &&
+        (e.name === "Defaulted" || e.name === "DebtSettled" || e.name === "CollateralRefilled" || e.name === "Repaid" || e.name === "ShortfallClaimed" || e.name === "FundsHeld" || e.name === "HeldClaimed") &&
         e.data.member === address
       ) {
+        const row = circleRow(e, events, r, address);
+        if (row) out.push({ ...row, title: `${row.title} · ${name}` });
+      }
+      else if (e.name === "Nudged" && (e.data.to === address || e.data.from === address)) {
         const row = circleRow(e, events, r, address);
         if (row) out.push({ ...row, title: `${row.title} · ${name}` });
       }

@@ -53,7 +53,7 @@ const GUARANTEES = [
   {
     icon: ListChecks,
     title: "Tested end to end",
-    text: "29 automated tests cover full circles, defaults, debt and repayment, deadlines, cancellations, unlocks, penalties, guardian votes and bad inputs. Several check after every step that no money is created or lost.",
+    text: "35 automated tests cover full circles, defaults, debt and repayment, failed transfers, pokes, deadlines, cancellations, unlocks, penalties, guardian votes and bad inputs. Several check after every step that no money is created or lost.",
   },
 ];
 
@@ -79,11 +79,17 @@ const TESTS = [
   ["Circle", "A partial recovery is split by how short each pot was"],
   ["Circle", "No double payouts, claims or repayments"],
   ["Circle", "Across a full circle with misses and repayments, no money is created or lost"],
+  ["Circle", "Poking: once per sender each round, and never someone who already paid"],
+  ["Circle", "Invalid pokes are rejected: outsiders, yourself, unknown messages, someone else's name"],
+  ["Circle", "A pot that can't be delivered is set aside, the circle carries on, and the recipient collects it later"],
+  ["Circle", "A refund that can't be delivered doesn't block cancelling for everyone else"],
+  ["Circle", "Only the member can collect money set aside for them"],
   ["Vault", "Deposits from the owner and a third party, withdraw after unlock"],
   ["Vault", "Early withdrawal sends the right penalty to its recipient"],
   ["Vault", "2-of-3 guardian approval allows one penalty-free withdrawal, then the vault locks again; 1 of 3 doesn't; revoke works"],
   ["Vault", "Guardians can't approve an emergency the owner never asked for"],
   ["Vault", "One approval covers exactly one early withdrawal; a new request needs fresh approvals"],
+  ["Vault", "Changing an emergency request clears the approvals it already had"],
   ["Vault", "After the unlock date, withdrawing doesn't use up an approved emergency"],
   ["Vault", "Actions without the right signature are rejected"],
   ["Vault", "Invalid inputs return the right error"],
@@ -174,7 +180,7 @@ export default function Trust() {
 
       <section className="py-20" aria-labelledby="tests">
         <Container className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-          <SectionHeading id="tests" eyebrow="Test suite" title="29 tests, all passing">
+          <SectionHeading id="tests" eyebrow="Test suite" title="35 tests, all passing">
             Run them yourself with <code className="num text-[15px]">cargo test</code> in the contracts folder.
           </SectionHeading>
           <ul className="space-y-2">

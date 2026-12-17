@@ -38,6 +38,8 @@ export function CircleRing({
   periodSecs,
   centerLabel = "in the pot",
   compact,
+  pokeable,
+  onPoke,
   className,
 }: {
   seats: Seat[];
@@ -47,6 +49,9 @@ export function CircleRing({
   periodSecs?: number;
   centerLabel?: string;
   compact?: boolean;
+  /** Seats that can be tapped to send a reminder. */
+  pokeable?: string[];
+  onPoke?: (address: string) => void;
   className?: string;
 }) {
   const fill = potMax > BigInt(0) ? Math.min(1, toNumber(pot) / toNumber(potMax)) : 0;
@@ -155,6 +160,7 @@ export function CircleRing({
         const name = s.name ?? knownName(s.address)?.name ?? "Member";
         const status =
           s.state === "paid" ? "paid" : s.state === "defaulted" ? "missed a payment" : s.state === "waiting" ? "not joined yet" : "not paid yet";
+        const canPoke = !!onPoke && !!pokeable?.includes(s.address);
         return (
           <motion.div
             key={s.address}
@@ -164,7 +170,7 @@ export function CircleRing({
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: i * 0.05, duration: 0.25 }}
             aria-label={`${name}${s.isRecipient ? ", receives this round" : ""}, ${status}`}
-            role="img"
+            role={canPoke ? "group" : "img"}
           >
             {s.isRecipient && (
               <>
@@ -201,6 +207,15 @@ export function CircleRing({
                   <Clock className="size-[66%] stroke-[2.5]" aria-hidden />
                 )}
               </span>
+            )}
+            {canPoke && (
+              <button
+                type="button"
+                onClick={() => onPoke(s.address)}
+                title={`Poke ${name}`}
+                aria-label={`Poke ${name}`}
+                className="absolute inset-0 rounded-full outline-none hover:ring-[3px] hover:ring-lime-300 focus-visible:ring-[3px] focus-visible:ring-focus"
+              />
             )}
           </motion.div>
         );

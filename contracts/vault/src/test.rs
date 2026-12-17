@@ -401,3 +401,28 @@ fn actions_require_auth() {
         .is_err());
     assert_eq!(ctx.client.get_vault(&id).balance, 100 * UNIT);
 }
+
+#[test]
+fn new_request_clears_earlier_approvals() {
+    let ctx = setup();
+    let id = create(&ctx);
+    let env = &ctx.env;
+    ctx.client
+        .deposit(&id, &ctx.owner, &(500 * UNIT), &s(env, "Savings"));
+
+    ctx.client.request_emergency(&id, &s(env, "Hospital bill"));
+    ctx.client.approve_emergency(&id, &ctx.guardians[0]);
+    // Changing the reason starts the vote again.
+    ctx.client.request_emergency(&id, &s(env, "New phone"));
+    assert_eq!(ctx.client.get_vault(&id).approvals.len(), 0);
+
+    ctx.client.approve_emergency(&id, &ctx.guardians[1]);
+    assert!(!ctx.client.get_vault(&id).emergency_approved);
+    assert_eq!(
+        ctx.client.try_withdraw(&id, &(500 * UNIT)),
+        Err(Ok(ve(VaultError::VaultLocked)))
+    );
+    // The first guardian can approve the new reason if they agree.
+    ctx.client.approve_emergency(&id, &ctx.guardians[0]);
+    assert!(ctx.client.get_vault(&id).emergency_approved);
+}

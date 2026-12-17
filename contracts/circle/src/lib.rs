@@ -14,6 +14,11 @@
 //!   `repay` at any time.
 //! * After the last round, members without debt reclaim their collateral, and members whose
 //!   pots were short claim a pro-rata share of the shortfall pool.
+//! * Members can `nudge` someone who hasn't paid the current round: one of a few preset
+//!   messages, at most once per sender and target each round. It moves no money.
+//! * If the token refuses a transfer to a member (frozen account, missing trustline), the
+//!   money is set aside as `held` for them and the circle carries on. They collect it later
+//!   with `claim_held`.
 //! * While forming, the creator can cancel the circle; everyone who joined gets their
 //!   collateral back.
 
@@ -30,6 +35,8 @@ pub const MIN_MEMBERS: u32 = 2;
 pub const MAX_MEMBERS: u32 = 12;
 pub const MIN_PERIOD_SECS: u64 = 30;
 pub const MAX_NAME_LEN: u32 = 48;
+/// Nudges carry the index of a preset message (the app holds the texts), never free text.
+pub const NUDGE_MESSAGES: u32 = 4;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -56,6 +63,10 @@ pub enum CircleError {
     CreatorNotMember = 19,
     NothingToRepay = 20,
     OutstandingDebt = 21,
+    CannotNudgeSelf = 22,
+    AlreadyNudged = 23,
+    InvalidMessage = 24,
+    NothingHeld = 25,
 }
 
 #[contracttype]
@@ -118,6 +129,8 @@ pub struct MemberStats {
     pub pot_short: i128,
     /// Total taken from the shortfall pool so far.
     pub shortfall_claimed: i128,
+    /// Money owed to this member that couldn't be delivered. Collected with `claim_held`.
+    pub held: i128,
 }
 
 #[contracttype]
@@ -135,8 +148,10 @@ pub struct PayoutRecord {
     pub debt_settled: i128,
     /// Part of the pot that refilled the recipient's collateral.
     pub refilled: i128,
-    /// What the recipient actually received.
+    /// What was paid to the recipient, or set aside for them if `held`.
     pub net: i128,
+    /// True if the transfer failed and `net` was set aside.
+    pub held: bool,
 }
 
 #[contracttype]
@@ -147,6 +162,8 @@ pub enum DataKey {
     Member(u32, Address),
     CirclesOf(Address),
     Payouts(u32),
+    /// Last round (`round + 1`) in which the first address nudged the second.
+    Nudge(u32, Address, Address),
 }
 
 // ---------------------------------------------------------------- events
@@ -200,7 +217,7 @@ pub struct Payout {
     #[topic]
     pub recipient: Address,
     pub round: u32,
-    /// What the recipient actually received.
+    /// What was paid to the recipient (or set aside for them, see `FundsHeld`).
     pub amount: i128,
     /// The gross pot before debt and collateral refill.
     pub pot: i128,
@@ -298,6 +315,39 @@ pub struct ShortfallClaimed {
     pub amount: i128,
 }
 
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FundsHeld {
+    #[topic]
+    pub circle_id: u32,
+    #[topic]
+    pub member: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HeldClaimed {
+    #[topic]
+    pub circle_id: u32,
+    #[topic]
+    pub member: Address,
+    pub amount: i128,
+}
+
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Nudged {
+    #[topic]
+    pub circle_id: u32,
+    #[topic]
+    pub to: Address,
+    pub from: Address,
+    pub round: u32,
+    /// Index of the preset message.
+    pub message: u32,
+}
+
 // ---------------------------------------------------------------- storage helpers
 
 fn bump_instance(env: &Env) {
@@ -344,6 +394,7 @@ fn empty_member() -> MemberStats {
         debt: 0,
         pot_short: 0,
         shortfall_claimed: 0,
+        held: 0,
     }
 }
 
@@ -401,6 +452,34 @@ fn require_member(env: &Env, c: &CircleInfo, member: &Address) {
     if !c.members.contains(member) {
         panic_with_error!(env, CircleError::NotMember);
     }
+}
+
+/// Send `amount` from the contract to a member. If the token refuses the transfer (frozen
+/// account, missing trustline), set the money aside so one member can't block everyone else.
+/// Returns false when it was set aside; the caller saves `m`.
+fn send_or_hold(
+    env: &Env,
+    c: &CircleInfo,
+    to: &Address,
+    m: &mut MemberStats,
+    amount: i128,
+) -> bool {
+    let sent = token::Client::new(env, &c.token).try_transfer(
+        &env.current_contract_address(),
+        to,
+        &amount,
+    );
+    if matches!(sent, Ok(Ok(()))) {
+        return true;
+    }
+    m.held += amount;
+    FundsHeld {
+        circle_id: c.id,
+        member: to.clone(),
+        amount,
+    }
+    .publish(env);
+    false
 }
 
 fn with_recipient(mut c: CircleInfo) -> CircleInfo {
@@ -673,13 +752,7 @@ impl CircleContract {
         }
         // 3. The recipient receives the rest.
         let net = gross - settled - refill;
-        if net > 0 {
-            token::Client::new(&env, &c.token).transfer(
-                &env.current_contract_address(),
-                &recipient,
-                &net,
-            );
-        }
+        let held = net > 0 && !send_or_hold(&env, &c, &recipient, &mut rm, net);
         save_member(&env, circle_id, &recipient, &rm);
 
         let pkey = DataKey::Payouts(circle_id);
@@ -698,6 +771,7 @@ impl CircleContract {
             debt_settled: settled,
             refilled: refill,
             net,
+            held,
         });
         env.storage().persistent().set(&pkey, &payouts);
         bump(&env, &pkey);
@@ -837,7 +911,8 @@ impl CircleContract {
     }
 
     /// Cancel a circle that is still forming. Only the creator can do this. Everyone who
-    /// already joined gets their collateral back. Returns the number of members refunded.
+    /// already joined gets their collateral back (or set aside, if it can't be delivered).
+    /// Returns the number of members refunded directly.
     pub fn cancel_circle(env: Env, circle_id: u32, caller: Address) -> u32 {
         caller.require_auth();
         let mut c = load_circle(&env, circle_id);
@@ -848,7 +923,6 @@ impl CircleContract {
             panic_with_error!(&env, CircleError::NotForming);
         }
 
-        let tok = token::Client::new(&env, &c.token);
         let mut refunded: u32 = 0;
         let mut total: i128 = 0;
         for addr in c.members.iter() {
@@ -859,8 +933,11 @@ impl CircleContract {
             let amount = m.collateral_left;
             m.collateral_left = 0;
             m.collateral_claimed = true;
+            let sent = send_or_hold(&env, &c, &addr, &mut m, amount);
             save_member(&env, circle_id, &addr, &m);
-            tok.transfer(&env.current_contract_address(), &addr, &amount);
+            if !sent {
+                continue;
+            }
             refunded += 1;
             total += amount;
             CollateralRefunded {
@@ -880,6 +957,70 @@ impl CircleContract {
         }
         .publish(&env);
         refunded
+    }
+
+    /// Collect money that couldn't be delivered earlier. Works in any circle status. Returns
+    /// the amount paid.
+    pub fn claim_held(env: Env, circle_id: u32, member: Address) -> i128 {
+        member.require_auth();
+        let c = load_circle(&env, circle_id);
+        require_member(&env, &c, &member);
+        let mut m = load_member(&env, circle_id, &member);
+        let amount = m.held;
+        if amount <= 0 {
+            panic_with_error!(&env, CircleError::NothingHeld);
+        }
+        m.held = 0;
+        save_member(&env, circle_id, &member, &m);
+        token::Client::new(&env, &c.token).transfer(
+            &env.current_contract_address(),
+            &member,
+            &amount,
+        );
+        HeldClaimed {
+            circle_id,
+            member,
+            amount,
+        }
+        .publish(&env);
+        amount
+    }
+
+    /// Remind a member who hasn't paid the current round. `message` picks one of
+    /// `NUDGE_MESSAGES` preset texts. Each member can nudge each other member once per round.
+    pub fn nudge(env: Env, circle_id: u32, from: Address, to: Address, message: u32) {
+        from.require_auth();
+        let c = load_circle(&env, circle_id);
+        if c.status != CircleStatus::Active {
+            panic_with_error!(&env, CircleError::NotActive);
+        }
+        require_member(&env, &c, &from);
+        require_member(&env, &c, &to);
+        if from == to {
+            panic_with_error!(&env, CircleError::CannotNudgeSelf);
+        }
+        if message >= NUDGE_MESSAGES {
+            panic_with_error!(&env, CircleError::InvalidMessage);
+        }
+        if load_member(&env, circle_id, &to).last_paid_round == c.round + 1 {
+            panic_with_error!(&env, CircleError::AlreadyPaid);
+        }
+        let key = DataKey::Nudge(circle_id, from.clone(), to.clone());
+        let last: u32 = env.storage().persistent().get(&key).unwrap_or(0);
+        if last == c.round + 1 {
+            panic_with_error!(&env, CircleError::AlreadyNudged);
+        }
+        env.storage().persistent().set(&key, &(c.round + 1));
+        bump(&env, &key);
+
+        Nudged {
+            circle_id,
+            to,
+            from,
+            round: c.round,
+            message,
+        }
+        .publish(&env);
     }
 
     // ------------------------------------------------------------ reads
