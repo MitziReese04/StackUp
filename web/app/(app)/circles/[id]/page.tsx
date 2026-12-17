@@ -45,9 +45,9 @@ export default function CircleDetailPage() {
     const count = b.payouts.length;
     if (seen.current !== null && count > seen.current) {
       const p = b.payouts[count - 1];
-      payoutConfetti();
+      if (!p.held) payoutConfetti();
       const kept = p.debt_settled + p.refilled;
-      toast(`🎉 ${nameOf(p.recipient)} received ${formatUnits(p.net)} USDC`, {
+      toast(p.held ? `${formatUnits(p.net)} USDC set aside for ${nameOf(p.recipient)}` : `🎉 ${nameOf(p.recipient)} received ${formatUnits(p.net)} USDC`, {
         description: [
           p.defaults ? `${p.defaults} missed ${p.defaults === 1 ? "payment" : "payments"} this round.` : "Everyone paid in full.",
           p.shortfall > BigInt(0) ? `The pot was ${formatUnits(p.shortfall)} USDC short.` : "",
@@ -235,6 +235,19 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
       )}
 
       {/* Member actions */}
+      {m && m.held > BigInt(0) && (
+        <div className="space-y-2 rounded-[14px] border border-gold-400/50 bg-gold-400/10 p-3">
+          <p className="flex gap-2 text-small text-ink">
+            <HandCoins className="mt-0.5 size-4 shrink-0 text-gold-600 dark:text-gold-400" />
+            <span>
+              <strong className="num">{formatUnits(m.held)} USDC</strong> is set aside for you. Your account couldn&apos;t receive USDC when it was sent. Check your USDC trustline, then collect it.
+            </span>
+          </p>
+          <Button variant="gold" className="w-full" disabled={busy} onClick={() => run(circleActions.claimHeld(c, m.held))}>
+            <Coins /> Collect {formatUnits(m.held)} USDC
+          </Button>
+        </div>
+      )}
       {isMember && c.status === CircleStatus.Forming && !m?.joined && (
         <div className="space-y-2">
           <Button size="lg" className="w-full" loading={busy} onClick={() => run(circleActions.join(c))}>
@@ -286,7 +299,7 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
       {c.status === CircleStatus.Cancelled && (
         <p className="flex gap-2 rounded-[14px] bg-coral-500/10 p-3 text-small text-coral-700 dark:text-coral-500">
           <Ban className="size-4 shrink-0" />
-          {m?.joined ? "This circle was cancelled before it started. Your collateral was returned." : "This circle was cancelled before it started. Anyone who joined got their collateral back."}
+          {m && m.held > BigInt(0) ? "This circle was cancelled before it started. Your collateral is set aside for you." : m?.joined ? "This circle was cancelled before it started. Your collateral was returned." : "This circle was cancelled before it started. Anyone who joined got their collateral back."}
         </p>
       )}
       {isMember && c.status === CircleStatus.Active && m?.joined && !m.paid_this_round && (
@@ -478,6 +491,7 @@ function RoundsTimeline({ b }: { b: CircleBundle }) {
                       {p.defaults > 0 && <span className="ml-1 text-coral-700 dark:text-coral-500">· {p.defaults} missed</span>}
                       {p.shortfall > BigInt(0) && <span className="ml-1 text-coral-700 dark:text-coral-500">· {formatUnits(p.shortfall)} short</span>}
                       {p.net !== p.amount && <span className="ml-1">· {formatUnits(p.net)} paid out</span>}
+                      {p.held && <span className="ml-1">· set aside at payout</span>}
                       {tx && (
                         <a href={`${EXPERT_URL}/tx/${tx}`} target="_blank" rel="noreferrer" className="ml-1.5 inline-flex items-center gap-0.5 text-sky-700 hover:underline dark:text-sky-500">
                           tx <ExternalLink className="size-3" />

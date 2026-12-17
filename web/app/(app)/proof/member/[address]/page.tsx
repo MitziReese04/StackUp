@@ -43,11 +43,14 @@ export default function MemberProofPage() {
     const circleName = new Map((data.data?.circles ?? []).map((b) => [b.circle.id, b.circle.name]));
     const joinedCircles = new Set((data.data?.circles ?? []).filter((b) => b.members[address]?.joined).map((b) => b.circle.id));
     const cname = (id: number) => circleName.get(id) ?? `Circle #${id}`;
+    // Payouts this account couldn't receive: the contract kept the money for them.
+    const setAside = new Set<string>();
+    for (const e of events.data ?? []) if (e.contract === "circle" && e.name === "FundsHeld" && e.data.member === address) setAside.add(e.txHash);
     for (const e of [...(events.data ?? [])].reverse()) {
       if (e.contract === "circle" && e.name === "Contributed" && e.data.member === address)
         out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · round ${(e.data.round ?? 0) + 1} paid${e.data.on_time === false ? " (late)" : " on time"}`, amount: `${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
       else if (e.contract === "circle" && e.name === "Payout" && e.data.recipient === address)
-        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · payout received`, amount: `+${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
+        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · ${setAside.has(e.txHash) ? "pot set aside, couldn't be delivered" : "payout received"}`, amount: setAside.has(e.txHash) ? undefined : `+${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
       else if (e.contract === "circle" && e.name === "Defaulted" && e.data.member === address) {
         const unc = e.data.uncovered ?? BigInt(0);
         out.push({
@@ -59,6 +62,8 @@ export default function MemberProofPage() {
         out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · debt repaid`, amount: `${formatUnits((e.data.debt_paid ?? BigInt(0)) + (e.data.refilled ?? BigInt(0)))} USDC` });
       else if (e.contract === "circle" && e.name === "DebtSettled" && e.data.member === address)
         out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · debt paid from own pot`, amount: `${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
+      else if (e.contract === "circle" && e.name === "HeldClaimed" && e.data.member === address)
+        out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · set-aside money collected`, amount: `+${formatUnits(e.data.amount ?? BigInt(0))} USDC` });
       else if (e.contract === "circle" && e.name === "Joined" && e.data.member === address)
         out.push({ hash: e.txHash, time: e.time, label: `${cname(e.data.circle_id)} · joined, collateral locked`, amount: `${formatUnits(e.data.collateral ?? BigInt(0))} USDC` });
       else if (e.contract === "circle" && e.name === "CircleFinished" && joinedCircles.has(e.data.circle_id))

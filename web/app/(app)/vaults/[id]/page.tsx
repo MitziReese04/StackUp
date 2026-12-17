@@ -307,6 +307,11 @@ function WithdrawPanel({ v, open, unlocked }: { v: VaultInfo; open: boolean; unl
                   <p className="mt-1 text-small text-ink-2">
                     If {v.threshold} of {v.guardians.length} guardians approve, you can withdraw with <strong>no penalty</strong>.
                   </p>
+                  {v.emergency_requested && v.approvals.length > 0 && (
+                    <p className="mt-2 text-small text-amber-700 dark:text-amber-500">
+                      Updating your request clears the {v.approvals.length} {v.approvals.length === 1 ? "approval" : "approvals"} you already have.
+                    </p>
+                  )}
                   <Input className="mt-3" placeholder="What happened? (optional)" maxLength={120} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" />
                   <Button
                     className="mt-3 w-full"

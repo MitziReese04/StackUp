@@ -1585,6 +1585,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "held"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "joined"
                     },
                     "val": {
@@ -1716,6 +1724,14 @@
                     },
                     "val": {
                       "bool": false
+                    }
+                  },
+                  {
+                    "key": {
+                      "symbol": "held"
+                    },
+                    "val": {
+                      "i128": "0"
                     }
                   },
                   {
@@ -1855,6 +1871,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "held"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "joined"
                     },
                     "val": {
@@ -1990,6 +2014,14 @@
                   },
                   {
                     "key": {
+                      "symbol": "held"
+                    },
+                    "val": {
+                      "i128": "0"
+                    }
+                  },
+                  {
+                    "key": {
                       "symbol": "joined"
                     },
                     "val": {
@@ -2116,6 +2148,14 @@
                       },
                       {
                         "key": {
+                          "symbol": "held"
+                        },
+                        "val": {
+                          "bool": false
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "net"
                         },
                         "val": {
@@ -2188,6 +2228,14 @@
                         },
                         "val": {
                           "u32": 1
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "held"
+                        },
+                        "val": {
+                          "bool": false
                         }
                       },
                       {
@@ -2268,6 +2316,14 @@
                       },
                       {
                         "key": {
+                          "symbol": "held"
+                        },
+                        "val": {
+                          "bool": false
+                        }
+                      },
+                      {
+                        "key": {
                           "symbol": "net"
                         },
                         "val": {
@@ -2340,6 +2396,14 @@
                         },
                         "val": {
                           "u32": 1
+                        }
+                      },
+                      {
+                        "key": {
+                          "symbol": "held"
+                        },
+                        "val": {
+                          "bool": false
                         }
                       },
                       {

@@ -25,6 +25,7 @@ export const CIRCLE_ERRORS: Record<number, string> = {
   22: "You can't poke yourself.",
   23: "You've already poked them this round. Give them a little time.",
   24: "Pick one of the preset messages.",
+  25: "There's no money set aside for you in this circle.",
 };
 
 export const VAULT_ERRORS: Record<number, string> = {
