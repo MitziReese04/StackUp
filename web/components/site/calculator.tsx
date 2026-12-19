@@ -161,7 +161,7 @@ export function CircleCalculator() {
             <li className="flex gap-3">
               <Users className="mt-0.5 size-5 shrink-0 text-lime-300" aria-hidden />
               <span className="text-white/85">
-                Members can live anywhere. Each payment settles in about 5 seconds for a fraction of a cent.
+                Members can live anywhere. Each contribution settles in about 5 seconds, with a Stellar network fee of a fraction of a cent.
               </span>
             </li>
           </ul>
