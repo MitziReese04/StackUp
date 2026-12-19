@@ -82,7 +82,7 @@ const FEATURES = [
       "Guardian approval (for example 2 of 3) allows one withdrawal with no penalty",
       "The early-withdrawal penalty goes to a charity you choose",
       "Milestones at 25, 50, 75 and 100% to keep you going",
-      "Pay safely with escrow: tuition, rent, repairs or purchases, released only when the payee delivers",
+      "Pay the bill your goal was for (tuition, rent, a repair) through Safe Pay escrow, released only when you confirm it's done",
     ],
     href: "/vaults",
     cta: "See Alice's Tuition vault",

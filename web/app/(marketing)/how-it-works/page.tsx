@@ -110,7 +110,7 @@ const CIRCLE_FNS = [
   ["create_circle", "Set up a circle: token, name, contribution, round length, members in order."],
   ["join", "Lock collateral. Starts the circle when everyone has joined."],
   ["contribute", "Pay this round's contribution, once per round."],
-  ["payout", "Anyone can call it once everyone paid or the deadline passed. The recipient's pot pays their debt, then refills their collateral, then pays them."],
+  ["payout", "Anyone can call it once everyone paid or the deadline passed. The pot pays StackUp's fee (0.5%), then the recipient's debt, then refills their collateral, then pays them."],
   ["repay", "Pay off debt and top collateral back up before your turn, or after the circle ends."],
   ["claim_collateral", "After the circle finishes, if you have no debt: your collateral plus any shortfall share."],
   ["nudge", "Remind a member who hasn't paid this round with a preset message. Once per sender each round; no money moves."],
@@ -216,7 +216,7 @@ export default function HowItWorks() {
                 ))}
               </ul>
               <p className="mt-4 text-small text-ink-2">
-                Each person pays 200 in total and receives 200 once. Getting paid early works like an interest-free loan;
+                Each person pays 200 in total and receives the 200 pot once (199 after StackUp&apos;s 0.5% fee). Getting paid early works like an interest-free loan;
                 getting paid last works like saving.
               </p>
             </Reveal>
@@ -363,7 +363,7 @@ export default function HowItWorks() {
             Trustless Work builds each escrow transaction; StackUp checks it (network, account, contract, roles, asset and
             amount, milestone) before you sign. The escrow uses Circle&apos;s testnet USDC from your wallet, not vault savings,
             because Trustless Work&apos;s fee wallet can&apos;t receive StackUp&apos;s test token. If you&apos;re short, StackUp
-            swaps a little XLM for it. For 50 USDC, the payee receives 49.85 and Trustless Work 0.15 (0.3%).
+            swaps a little XLM for it. For 50 USDC, the payee receives 49.60, Trustless Work 0.15 (0.3%) and StackUp 0.25 (0.5%).
           </p>
         </Container>
       </section>

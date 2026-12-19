@@ -47,7 +47,7 @@ The numbers match the circle contract for the same story (see `web/lib/simulator
 
 | Persona | Action | What to say |
 |---|---|---|
-| Alice | **Vault** → **Pay safely with escrow** (or **Safe Pay**). The purpose is already **🎓 Tuition** with "Enrolment confirmed"; 50 USDC → **Create & fund escrow** | "Safe Pay works for rent, repairs or purchases too; for tuition the milestone is enrolment. The fee is shown up front: Trustless Work keeps 0.3% on release, so the payee gets 49.85. The escrow is paid from her wallet in Circle's testnet USDC; StackUp swaps a little XLM if she's short." The card shows *Waiting for Sampaguita Demo College to confirm*. |
+| Alice | **Vault** → **Pay safely with escrow** (or **Safe Pay**). The purpose is already **🎓 Tuition** with "Enrolment confirmed"; 50 USDC → **Create & fund escrow** | "Safe Pay works for rent, repairs or purchases too; for tuition the milestone is enrolment. The fee is shown up front: on release Trustless Work keeps 0.3% and StackUp 0.5%, so the payee gets 49.60. The escrow is paid from her wallet in Circle's testnet USDC; StackUp swaps a little XLM if she's short." The card shows *Waiting for Sampaguita Demo College to confirm*. |
 | Sampaguita Demo College 🏫 | Switch persona: Home shows **Confirm “Enrolment confirmed” for Alice** → **Confirm** → **Confirm** on the Safe Pay page | "The payee can't take the money. It can only confirm it did its part." |
 | Alice | **Safe Pay** → **Approve & release** | "Only Alice can release it, and it can only go to the payee." Open the escrow on stellar.expert. |
 

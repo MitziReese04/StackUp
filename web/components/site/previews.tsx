@@ -43,7 +43,7 @@ export function CirclePreview({ framed = true }: { framed?: boolean }) {
       </div>
       {ring}
       <p className="mt-3 text-center text-small text-white/75">
-        Everyone pays 50 · the crowned member receives <span className="font-semibold text-gold-400">300 USDC</span>
+        Everyone pays 50 · the crowned member gets the <span className="font-semibold text-gold-400">300 USDC</span> pot, less 0.5%
       </p>
     </div>
   );

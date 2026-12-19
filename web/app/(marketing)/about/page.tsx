@@ -98,7 +98,7 @@ export default function About() {
     <>
       <PageHero eyebrow="About StackUp" title="Built for the way the world already saves">
         &ldquo;Ipon&rdquo; means savings in Filipino. Long before banks reached every town, people saved in groups built
-        on trust. StackUp keeps the group and removes the risk.
+        on trust. StackUp keeps the group and takes out most of the risk.
       </PageHero>
 
       <section className="py-20" aria-labelledby="traditions">
