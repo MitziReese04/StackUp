@@ -1,0 +1,27 @@
+# Keeps forks of StackUp up to date with chantalcoflor/StackUp, so a fork that a
+# hosting service deploys from (such as the Vercel site) picks up every change.
+#
+# It does nothing in chantalcoflor/StackUp itself. In a fork, enable it once on the
+# fork's Actions tab (GitHub turns off scheduled workflows in forks by default).
+# If a change edits this file, sync the fork by hand once ("Sync fork" on GitHub):
+# the workflow's token isn't allowed to update workflow files.
+
+name: Sync fork
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    if: github.repository != 'chantalcoflor/StackUp'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Pull the latest main from chantalcoflor/StackUp
+        run: gh repo sync "$GITHUB_REPOSITORY" --source chantalcoflor/StackUp --branch main
+        env:
+          GH_TOKEN: ${{ github.token }}
