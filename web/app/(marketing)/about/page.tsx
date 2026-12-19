@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ExternalLink, Globe, HeartHandshake, MessageCircle, ShieldCheck } from "lucide-react";
+import { ExternalLink, Globe, HeartHandshake, MessageCircle, PlayCircle, ShieldCheck } from "lucide-react";
 import { TryDemoButton } from "@/components/site/cta";
 import { Reveal } from "@/components/site/reveal";
 import { Container, PageHero, SectionHeading } from "@/components/site/section";
@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   title: "About",
   description: "StackUp brings the world's community savings traditions on-chain, for families across borders.",
 };
+
+/** The StackUp promo video on YouTube. */
+const PROMO_VIDEO_ID = "B06Or8Wesrc";
 
 const TRADITIONS = [
   { name: "Paluwagan", place: "Philippines", flag: "🇵🇭" },
@@ -100,6 +103,35 @@ export default function About() {
         &ldquo;Ipon&rdquo; means savings in Filipino. Long before banks reached every town, people saved in groups built
         on trust. StackUp keeps the group and takes out most of the risk.
       </PageHero>
+
+      <section className="pt-20" aria-labelledby="video">
+        <Container>
+          <SectionHeading id="video" eyebrow="Watch" title="See StackUp in action" center>
+            Our promo video: saving together across borders with StackUp on Stellar.
+          </SectionHeading>
+          <Reveal className="mx-auto mt-10 max-w-4xl">
+            <div className="aspect-video overflow-hidden rounded-[24px] border border-line bg-jade-900 shadow-card">
+              <iframe
+                src={`https://www.youtube-nocookie.com/embed/${PROMO_VIDEO_ID}`}
+                title="StackUp promo video"
+                loading="lazy"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
+                className="size-full"
+              />
+            </div>
+            <a
+              href={`https://youtu.be/${PROMO_VIDEO_ID}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-flex items-center gap-1.5 font-semibold text-primary hover:underline dark:text-jade-300"
+            >
+              <PlayCircle className="size-4" aria-hidden /> Watch on YouTube
+            </a>
+          </Reveal>
+        </Container>
+      </section>
 
       <section className="py-20" aria-labelledby="traditions">
         <Container className="grid items-start gap-10 lg:grid-cols-2">

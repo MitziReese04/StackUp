@@ -4,9 +4,13 @@
 
 **🌐 Live site: [www.stackupsave.xyz](https://www.stackupsave.xyz)** · try the demo there with no wallet, or connect Freighter, xBull, Albedo or LOBSTR on testnet.
 
-**▶️ Promo video: [watch on YouTube](https://youtu.be/B06Or8Wesrc)**
+![The StackUp website at www.stackupsave.xyz](docs/screenshots/website-desktop.png)
 
-[![Watch the StackUp promo video on YouTube](https://img.youtube.com/vi/B06Or8Wesrc/maxresdefault.jpg)](https://youtu.be/B06Or8Wesrc)
+### ▶️ Promo video
+
+[![Play the StackUp promo video on YouTube](https://img.youtube.com/vi/B06Or8Wesrc/maxresdefault.jpg)](https://youtu.be/B06Or8Wesrc)
+
+*Click the image to play the video on YouTube.*
 
 StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
 
