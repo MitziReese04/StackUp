@@ -4,6 +4,10 @@
 
 **🌐 Live site: [www.stackupsave.xyz](https://www.stackupsave.xyz)** · try the demo there with no wallet, or connect Freighter, xBull, Albedo or LOBSTR on testnet.
 
+**▶️ Promo video: [watch on YouTube](https://youtu.be/B06Or8Wesrc)**
+
+[![Watch the StackUp promo video on YouTube](https://img.youtube.com/vi/B06Or8Wesrc/maxresdefault.jpg)](https://youtu.be/B06Or8Wesrc)
+
 StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
 
 - **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically. If someone never joins, the creator can cancel and everyone who joined is refunded.
