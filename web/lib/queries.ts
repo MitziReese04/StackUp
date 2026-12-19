@@ -44,6 +44,16 @@ export async function loadDeposits(id: number, count: number): Promise<Deposit[]
   return (await Promise.all(pages)).flat();
 }
 
+/** The payout fee new circles get. Fixed when the contract was deployed, so it never needs refetching. */
+export function useCircleFee() {
+  return useQuery({
+    queryKey: ["circle-fee"],
+    queryFn: async () => (await circleClient().get_fee()).result,
+    enabled: isConfigured,
+    staleTime: Infinity,
+  });
+}
+
 export function useBalance(address?: string) {
   return useQuery({
     queryKey: ["balance", address],

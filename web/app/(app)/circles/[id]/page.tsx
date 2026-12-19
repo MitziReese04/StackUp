@@ -21,7 +21,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Tip } from "@/components/ui/misc";
 import { circleActions } from "@/lib/actions";
 import { circleActivity } from "@/lib/activity";
-import { canPayout, memberMoney, payoutPreview, periodLabel, potSize, seatsFor, secondsLeft, statusMeta, useNow } from "@/lib/circle-utils";
+import { bpsLabel, canPayout, memberMoney, payoutFee, payoutPreview, periodLabel, potSize, seatsFor, secondsLeft, statusMeta, useNow } from "@/lib/circle-utils";
 import { CIRCLE_CONTRACT_ID, EXPERT_URL, knownName } from "@/lib/config";
 import { payoutConfetti } from "@/lib/confetti";
 import { formatCountdown, formatDate, formatUnits, shortAddress, toNumber } from "@/lib/format";
@@ -215,7 +215,7 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
         <div className="flex items-center gap-3 rounded-[14px] border border-gold-400/50 bg-gold-400/10 p-3">
           <Crown className="size-6 shrink-0 fill-gold-400 text-gold-600" />
           <div className="text-small text-ink">
-            {preview && (preview.uncoveredMisses > 0 || preview.debtSettled > BigInt(0) || preview.refilled > BigInt(0)) ? (
+            {preview && (preview.uncoveredMisses > 0 || preview.debtSettled > BigInt(0) || preview.refilled > BigInt(0) || preview.fee > BigInt(0)) ? (
               <>
                 <p>
                   <strong>{recipient === me.address ? "You receive" : `${nameOf(recipient)} receives`}</strong> up to{" "}
@@ -225,6 +225,7 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
                   {canPayout(b, now).ok ? "If paid out now" : "If unpaid members miss"}:{" "}
                   <span className="num font-semibold text-ink">{formatUnits(preview.net)} USDC</span>
                   {preview.shortfall > BigInt(0) && <> · pot {formatUnits(preview.shortfall)} short</>}
+                  {preview.fee > BigInt(0) && <> · {formatUnits(preview.fee)} StackUp fee ({bpsLabel(c.fee_bps)})</>}
                   {preview.debtSettled > BigInt(0) && <> · {formatUnits(preview.debtSettled)} to debt</>}
                   {preview.refilled > BigInt(0) && <> · {formatUnits(preview.refilled)} to collateral</>}
                 </p>
@@ -259,6 +260,7 @@ function ActionPanel({ b, now }: { b: CircleBundle; now: number }) {
             <UserPlus /> Join · lock {formatUnits(c.contribution)} USDC
           </Button>
           <p className="text-small text-muted">Your collateral is refunded when the circle finishes, as long as you never miss a payment.</p>
+          <FeeNote c={c} pot={potSize(b)} />
         </div>
       )}
       {isMember && c.status === CircleStatus.Forming && m?.joined && (
@@ -584,12 +586,27 @@ function MembersTab({ b, targets, onPoke }: { b: CircleBundle; targets: string[]
   );
 }
 
+/** The circle's payout fee, shown before anyone joins. */
+function FeeNote({ c, pot }: { c: CircleBundle["circle"]; pot: bigint }) {
+  if (!(c.fee_bps > 0)) return null; // also when an older contract has no fee_bps
+  return (
+    <p className="text-small text-muted">
+      StackUp keeps <span className="num font-semibold text-ink">{bpsLabel(c.fee_bps)}</span> of each pot (
+      <span className="num">{formatUnits(payoutFee(pot, c.fee_bps))} USDC</span> on a full pot). It&apos;s fixed in the contract
+      and shown in the circle rules.
+    </p>
+  );
+}
+
 function RulesTab({ b }: { b: CircleBundle }) {
   const c = b.circle;
   const amt = formatUnits(c.contribution);
   const rules = [
     `Each member locks ${amt} USDC as collateral to join. The circle starts when all ${c.members.length} have joined.`,
     `Every ${periodLabel(Number(c.period_secs))}, each member pays ${amt} USDC. The pot of ${formatUnits(potSize(b))} USDC goes to the member whose turn it is.`,
+    c.fee_bps > 0
+      ? `StackUp keeps ${bpsLabel(c.fee_bps)} of each pot as its fee (${formatUnits(payoutFee(potSize(b), c.fee_bps))} USDC on a full pot), paid to StackUp's treasury when the pot is paid out. The rate was fixed when this circle was created and can't change.`
+      : "StackUp takes no fee from this circle's payouts.",
     "Anyone can trigger the payout once everyone has paid or the round deadline has passed.",
     "If someone misses a payment, their collateral covers it and the miss stays on their record. Once their collateral is used up, further misses become debt and that round's pot is short.",
     "When it's your turn, your pot first pays off any debt you have, then tops your collateral back up; you receive the rest. You can also repay at any time.",

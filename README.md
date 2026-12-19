@@ -2,6 +2,8 @@
 
 **Save together. Across borders. Less trust required.**
 
+**🌐 Live site: [www.stackupsave.xyz](https://www.stackupsave.xyz)** · try the demo there with no wallet, or connect Freighter, xBull, Albedo or LOBSTR on testnet.
+
 StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal vaults as Soroban smart contracts on Stellar **testnet**.
 
 - **Circles.** Friends in Manila, Zurich, Ho Chi Minh City and Dubai each put in USDC every round, and one member takes the whole pot. Every member posts collateral when they join. If someone misses a round, their collateral covers it automatically. If someone never joins, the creator can cancel and everyone who joined is refunded.
@@ -53,6 +55,18 @@ Other Stellar savings projects, such as Chancha+, Vaquita, PigFi and RemitLend, 
 
 A certificate proves what the contracts recorded. It does not prove identity or creditworthiness.
 
+### Fees and revenue
+
+StackUp earns from three small fees. Each one is shown before anyone commits money, and each goes to StackUp's `treasury` testnet account (`NEXT_PUBLIC_TREASURY_ADDRESS`).
+
+| Fee | Rate | How it's charged |
+|---|---|---|
+| **Circle payout fee** | 0.5% of each pot (`PAYOUT_FEE_BPS=50`) | Written into the circle contract at deploy (`__constructor(fee_bps, fee_to)`) and capped at 1% in code. Each circle copies the rate when it's created, so members see it before they join, and nobody can change it later: the contract still has no admin. `payout` takes it from the pot first, then settles debt and refills collateral. If the fee transfer fails, the fee is skipped, so it can never block a payout. A 200 USDC pot → 1 USDC fee, 199 USDC to the recipient. |
+| **Safe Pay platform fee** | 0.5% on release | Trustless Work's platform fee: the escrow's platform address is the treasury and `platformFee` is 0.5, so Trustless Work sends it on release, next to its own 0.3%. 100 USDC in escrow → 99.20 to the payee, 0.50 to StackUp, 0.30 to Trustless Work. Escrows created before the fee keep 0%. |
+| **Spend fee** | 0.5% | Mock mode: a second payment to the treasury in the same transaction as the merchant payment, so it's paid only if the payment is. Live mode: StackUp's share is Gaian's *tenant fee*, set in Gaian's partner dashboard; the quote shows it on its own line. |
+
+Collateral, repayments, refunds, vault deposits and withdrawals carry no StackUp fee, and the vault's early-withdrawal penalty still goes to charity. Without `NEXT_PUBLIC_TREASURY_ADDRESS` (for example on a host not yet updated after `setup.sh`), new Safe Pay escrows and Spend payments carry no StackUp fee, and circles from a contract deployed before the fee show none.
+
 ---
 
 ## Contents
@@ -63,6 +77,7 @@ A certificate proves what the contracts recorded. It does not prove identity or 
 - [Environment variables](#environment-variables)
 - [Contracts](#contracts)
 - [The web app](#the-web-app)
+- [Fees and revenue](#fees-and-revenue)
 - [Gaian adapter](#gaian-adapter)
 - [Exchange rates (Reflector)](#exchange-rates-reflector)
 - [Safe Pay escrow (Trustless Work)](#safe-pay-escrow-trustless-work)
@@ -224,7 +239,7 @@ cd web && npm run lint && npm run build        # 0 errors
 
 ## Environment variables
 
-`setup.sh` writes `web/.env.local`. You only need to edit it for Gaian live mode and for Safe Pay (`TRUSTLESS_WORK_API_KEY`).
+`setup.sh` writes `web/.env.local`. You only need to edit it for Gaian live mode and for Safe Pay (`TRUSTLESS_WORK_API_KEY`). The circle payout fee is set when `setup.sh` deploys the contract: `PAYOUT_FEE_BPS=100 REDEPLOY=1 bash scripts/setup.sh` (0–100 basis points; default 50 = 0.5%).
 
 | Variable | Exposed to browser | Purpose |
 |---|---|---|
@@ -234,6 +249,7 @@ cd web && npm run lint && npm run build        # 0 errors
 | `NEXT_PUBLIC_TOKEN_CONTRACT_ID`, `NEXT_PUBLIC_TOKEN_CODE`, `NEXT_PUBLIC_TOKEN_ISSUER` | yes | Test USDC (SAC) |
 | `NEXT_PUBLIC_START_LEDGER` | yes | First ledger to scan for events (`0` = the RPC's whole retention window) |
 | `NEXT_PUBLIC_CHARITY_ADDRESS`, `NEXT_PUBLIC_GAIAN_SETTLEMENT_ADDRESS` | yes | Penalty recipient and mock-mode settlement |
+| `NEXT_PUBLIC_TREASURY_ADDRESS` | yes | StackUp's treasury: receives the payout, Safe Pay and Spend fees (see [Fees and revenue](#fees-and-revenue)) |
 | `NEXT_PUBLIC_PERSONA_{ADMIN,ALICE,BOB,CAROL,DAVE,SCHOOL}` | yes | Public addresses only |
 | `DEMO_SECRET_{ADMIN,ALICE,BOB,CAROL,DAVE,SCHOOL}` | **no** | Persona secret keys, read only by `/api/demo/*` (and `scripts/trustless-smoke.mjs`) |
 | `GAIAN_MODE` | **no** | `mock` (default) or `live` |
@@ -262,24 +278,25 @@ The shared rules for both contracts:
 
 | Function | Auth | What it does |
 |---|---|---|
-| `create_circle(creator, token, name, contribution, period_secs, members) -> u32` | creator | Creates a *Forming* circle. The creator must be in `members` (2–12, unique), otherwise `CreatorNotMember`. Requires `contribution > 0`, `period_secs ≥ 30` and `name` of 1–48 chars. The member order is the payout order. |
+| `__constructor(fee_bps, fee_to)` | — (deploy only) | Fixes StackUp's payout fee for every circle in this contract: `fee_bps` of each pot (at most 100 = 1%, otherwise `InvalidFee`) to `fee_to`. Runs once; there is no function to change it. |
+| `create_circle(creator, token, name, contribution, period_secs, members) -> u32` | creator | Creates a *Forming* circle. The creator must be in `members` (2–12, unique), otherwise `CreatorNotMember`. Requires `contribution > 0`, `period_secs ≥ 30` and `name` of 1–48 chars. The member order is the payout order. The circle copies the contract's fee (`fee_bps`, `fee_to`). |
 | `join(circle_id, member)` | member | Locks collateral equal to **one contribution**. Once everyone has joined, the circle becomes *Active* and round 1's deadline starts. |
 | `contribute(circle_id, member)` | member | Pays this round's contribution into the pot. It is *on time* if made before the deadline, otherwise *late*. Late payments are still accepted until payout. |
-| `payout(circle_id)` | anyone | Allowed once everyone has paid, or after the deadline. Anyone who hasn't paid is covered from their collateral and marked **defaulted**; whatever collateral can't cover becomes their **debt**, and the round records its real pot and shortfall. The recipient's pot first pays off their own debt (into the circle's shortfall pool), then refills their collateral to one contribution; they receive the rest. After the last round the circle is *Finished*. |
+| `payout(circle_id)` | anyone | Allowed once everyone has paid, or after the deadline. Anyone who hasn't paid is covered from their collateral and marked **defaulted**; whatever collateral can't cover becomes their **debt**, and the round records its real pot and shortfall. StackUp's fee comes off the pot first (recorded as `fee`). The rest first pays off the recipient's own debt (into the circle's shortfall pool), then refills their collateral to one contribution; they receive the rest. After the last round the circle is *Finished*. |
 | `claim_collateral(circle_id, member) -> i128` | member | After *Finished*, for members with no debt (`OutstandingDebt` otherwise): returns remaining collateral plus a pro-rata share of the shortfall pool for members whose pots were short. Can be called again if late repayments grow the pool. |
 | `repay(circle_id, member) -> i128` | member | Pays off all debt into the shortfall pool and, while *Active*, tops collateral back up to one contribution (`NothingToRepay` if there's nothing to pay). |
 | `cancel_circle(circle_id, caller) -> u32` | creator | Only while *Forming*, only by the creator (`NotCreator` otherwise). Refunds the collateral of every member who joined, sets the status to *Cancelled* and returns how many members were refunded. Use it when someone never joins. |
 | `claim_held(circle_id, member) -> i128` | member | Collects a pot or refund that couldn't be delivered (`NothingHeld` if there is none). If the token refuses a transfer during `payout` or `cancel_circle` (frozen account, missing trustline), the money is set aside as the member's `held` balance, so one account can't block the circle. Works in any status. |
 | `nudge(circle_id, from, to, message)` | from | A friendly poke ("kalabit"). Only while *Active*, between members, and only if `to` hasn't paid the current round. Each member can nudge each other member once per round. `message` is the index (0–3) of a preset text in `web/lib/poke.ts`; there is no free text because events are public. Moves no money. |
-| `get_circle`, `get_member`, `get_payouts`, `circles_of`, `circle_count` | — | Views. |
+| `get_circle`, `get_member`, `get_payouts`, `circles_of`, `circle_count`, `get_fee` | — | Views. |
 
-**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`, `collateral_refunded` (one per refunded member), `circle_cancelled`, `debt_settled`, `collateral_refilled`, `repaid`, `shortfall_claimed`, `nudged`, `funds_held`, `held_claimed`. `defaulted` carries `covered` and `uncovered`; `payout` carries what was paid to the recipient, or set aside for them if a `funds_held` event comes with it (`amount`), the gross `pot` and the `shortfall`.
+**Events:** `circle_created`, `joined`, `circle_started`, `contributed` (with an `on_time` flag), `payout`, `defaulted`, `collateral_claimed`, `circle_finished`, `collateral_refunded` (one per refunded member), `circle_cancelled`, `debt_settled`, `collateral_refilled`, `repaid`, `shortfall_claimed`, `nudged`, `funds_held`, `held_claimed`. `defaulted` carries `covered` and `uncovered`; `payout` carries what was paid to the recipient, or set aside for them if a `funds_held` event comes with it (`amount`), the gross `pot`, the `shortfall` and StackUp's `fee`.
 
 **Statuses:** `0` Forming · `1` Active · `2` Finished · `3` Cancelled.
 
-**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim · `18` NotCreator · `19` CreatorNotMember · `20` NothingToRepay · `21` OutstandingDebt · `22` CannotNudgeSelf · `23` AlreadyNudged · `24` InvalidMessage · `25` NothingHeld. (`15` is no longer emitted: debt, not default history, now blocks claims.)
+**Errors:** `1` CircleNotFound · `2` InvalidMemberCount · `3` DuplicateMember · `4` InvalidAmount · `5` InvalidPeriod · `6` InvalidName · `7` NotMember · `8` AlreadyJoined · `9` NotForming · `10` NotActive · `11` NotJoined · `12` AlreadyPaid · `13` RoundNotOver · `14` NotFinished · `15` MemberDefaulted · `16` AlreadyClaimed · `17` NothingToClaim · `18` NotCreator · `19` CreatorNotMember · `20` NothingToRepay · `21` OutstandingDebt · `22` CannotNudgeSelf · `23` AlreadyNudged · `24` InvalidMessage · `25` NothingHeld · `26` InvalidFee. (`15` is no longer emitted: debt, not default history, now blocks claims.)
 
-**Debts and shortfalls.** The contract keeps `token balance = unclaimed collateral + this round's pot + shortfall pool + held money` at all times; the default-handling tests check it after every step. A one-time covered miss ends at net zero for the member (their own pot refills the collateral) but stays on their public record. Full design and worked examples: [docs/design/default-handling.md](docs/design/default-handling.md).
+**Debts and shortfalls.** The contract keeps `token balance = unclaimed collateral + this round's pot + shortfall pool + held money` at all times (the fee leaves the contract at payout); the default-handling tests check it after every step. A one-time covered miss ends at net zero for the member (their own pot refills the collateral) but stays on their public record. Full design and worked examples: [docs/design/default-handling.md](docs/design/default-handling.md).
 
 ### `stackup-vault`
 
@@ -299,7 +316,7 @@ The shared rules for both contracts:
 
 ### Tests
 
-35 unit tests: 26 for the circle contract (`contracts/circle/src/test.rs`) and 9 for the vault contract (`contracts/vault/src/test.rs`).
+39 unit tests: 30 for the circle contract (`contracts/circle/src/test.rs`) and 9 for the vault contract (`contracts/vault/src/test.rs`).
 
 | # | Test | Contract |
 |---|---|---|
@@ -338,6 +355,10 @@ The shared rules for both contracts:
 | 33 | `undeliverable_refund_does_not_block_cancel`: everyone else is refunded; the frozen member collects later | circle |
 | 34 | `claim_held_needs_the_members_signature` | circle |
 | 35 | `new_request_clears_earlier_approvals`: changing the reason starts the guardian vote again | vault |
+| 36 | `payout_fee_goes_to_the_treasury`: a 0.5% circle sends 1 USDC of a 200 USDC pot to the treasury; the fee is not a shortfall | circle |
+| 37 | `payout_fee_is_taken_before_debt_and_refill`: pot → fee → debt → collateral → recipient | circle |
+| 38 | `payout_fee_above_one_percent_is_rejected_at_deploy` | circle |
+| 39 | `failed_fee_transfer_never_blocks_the_payout`: a frozen treasury means no fee, never a stuck circle | circle |
 
 ---
 
@@ -401,7 +422,7 @@ The browser calls only `/api/gaian/*`. The API key and secret never leave the se
 **Before anyone signs**, the server decodes the transaction and refuses the order unless all of these hold:
 
 - the source is the user's account;
-- there is one operation: a `payment`, or for XLM a `pathPaymentStrictReceive`;
+- there is one operation: a `payment`, or for XLM a `pathPaymentStrictReceive` (mock mode adds exactly one more: StackUp's fee, the exact quoted amount of the same asset, to the treasury);
 - it pays the order's deposit address the exact asset and amount;
 - the memo matches;
 - it expires with the order;
@@ -413,7 +434,7 @@ Live payments are also refused unless `GAIAN_BASE_URL` is Gaian's sandbox.
 
 - Three sample merchant QRs: two QR Ph and one VietQR.
 - Demo rates of ₱58.40 and ₫25,350 per USD, and fees of ₱15 / ₫5,000. These stay fixed because Reflector has no PHP or VND feed (see [Exchange rates](#exchange-rates-reflector)).
-- The order is a classic payment of StackUp's test USDC to the `gaian-settlement` testnet account, built in the same shape as Gaian's.
+- The order is a classic payment of StackUp's test USDC to the `gaian-settlement` testnet account, built in the same shape as Gaian's, plus StackUp's 0.5% Spend fee as a second payment to the treasury in the same transaction.
 - You can pay from the wallet or from an unlocked vault.
 - Orders complete about 4 s after the on-chain payment is confirmed.
 
@@ -488,14 +509,14 @@ How it works:
 
 The vault page has a **Pay safely with escrow** button that picks the purpose from the vault (Alice's 🎓 Tuition vault → Tuition), with a note that it's paid from the wallet, not from vault savings. Home shows alerts when it's the payee's turn to confirm or the payer's turn to release. The old `/tuition` URL redirects to `/safe-pay?purpose=tuition`.
 
-**Fees.** Trustless Work takes a **0.3% protocol fee on release**, on testnet too. StackUp shows it before you pay ("Trustless Work fee (0.3%, on release)") and after release. For example, 2 USDC in escrow → 1.994 USDC to the payee and 0.006 USDC to Trustless Work. StackUp adds no fee of its own.
+**Fees.** Trustless Work takes a **0.3% protocol fee on release**, on testnet too, and StackUp adds a **0.5% platform fee** (the escrow's platform address is StackUp's treasury). Both are shown before you pay and after release. For example, 2 USDC in escrow → 1.984 USDC to the payee, 0.01 USDC to StackUp and 0.006 USDC to Trustless Work. Escrows created before the platform fee was added carry none.
 
 **Safety: StackUp checks every transaction Trustless Work builds.** Trustless Work's API returns unsigned transactions. `lib/trustless-server.ts` checks each one before it's signed, and again after signing:
 
 - it's for Stellar testnet: the source is the expected signer, and its sequence number is that account's next one on testnet;
 - it has exactly one contract call, to the expected contract (the escrow, or Trustless Work's deployer) and function;
 - the signer is the right role, and the milestone index is 0;
-- for deploy and fund: the roles above, Circle's testnet USDC, the amount asked for, the chosen purpose and milestone text, a 0% platform fee, and (on deploy) the chosen payee's address and name.
+- for deploy and fund: the roles above, Circle's testnet USDC, the amount asked for, the chosen purpose and milestone text, StackUp's 0.5% platform fee to the treasury, and (on deploy) the chosen payee's address and name.
 
 Escrow status is read **from the chain** (`get_escrow` and the escrow's USDC balance), and only StackUp Safe Pay escrows are accepted (including ones created before the rename). The signed transaction is submitted through Trustless Work's `send-transaction`, which indexes the escrow. The API key stays on the server, and logs show only method, path and status.
 
@@ -505,7 +526,7 @@ Escrow status is read **from the chain** (`get_escrow` and the escrow's USDC bal
 
 **Smoke test.** `node scripts/trustless-smoke.mjs [amount] [--asset circle|stackup]` runs the whole flow with the persona keys: deploy → fund → mark → approve → release. It checks each transaction, prints stellar.expert links, and measures the fee. It reads keys only from `web/.env.local` and refuses anything but testnet.
 
-Proof of a completed run (1 USDC → 0.997 to the school, 0.003 fee):
+Proof of a completed run from before StackUp's platform fee (1 USDC → 0.997 to the school, 0.003 Trustless Work fee). With the fee, the script also reports the treasury's 0.5%:
 
 - escrow [`CDDFQTNJU3TRKRUPRXC6YMV4JQYB26BEJU36DDVOWY65BHPFZZ6YIZ2Q`](https://stellar.expert/explorer/testnet/contract/CDDFQTNJU3TRKRUPRXC6YMV4JQYB26BEJU36DDVOWY65BHPFZZ6YIZ2Q)
 - release [`4d2fe1ab…33d5`](https://stellar.expert/explorer/testnet/tx/4d2fe1ab7ff10d315a627a710472cd47e4b0fb3cb0a1990d852136f968fb33d5)
@@ -610,12 +631,12 @@ Taken before poke, Barkada Garden and the simulator were added. Captured on Stel
 ## Known limits
 
 - Testnet only, with a test USDC token. Nothing here has real value.
-- The contracts are tested (35 unit tests) but have not had an independent security audit.
+- The contracts are tested (39 unit tests) but have not had an independent security audit.
 - Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated. Live mode talks to Gaian's **sandbox**, which settles in Circle's testnet USDC, so vault savings (StackUp test USDC) can only be spent in mock mode. The Gaian account routes have no login: anyone can request a verification link for any address (throttled), and wallet ownership isn't proven.
 - Collateral covers one missed round per member. Further misses become debt that the member's own pot pays off first, or that they repay. A member who has already received the pot and never repays leaves later recipients short; they share whatever is recovered.
 - **Event history is limited.** The Soroban RPC node keeps only about 7 days of events, so older activity drops out of feeds, charts and certificates. Keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage and are never lost.
 - Memos on vault deposits are stored publicly on-chain.
-- Safe Pay escrows use **Circle's testnet USDC** from the wallet, not vault savings (StackUp test USDC): Trustless Work's fee wallet can't receive a custom token, so such an escrow could never be released. Trustless Work charges **0.3% on release**. Their testnet API is a third-party dependency: when it's down, the Safe Pay page says so and pauses new steps. The escrow list comes from Trustless Work's index (no StackUp database); each escrow's status is read from the chain.
+- Safe Pay escrows use **Circle's testnet USDC** from the wallet, not vault savings (StackUp test USDC): Trustless Work's fee wallet can't receive a custom token, so such an escrow could never be released. Trustless Work charges **0.3% on release**, and StackUp's platform fee is **0.5%**. Their testnet API is a third-party dependency: when it's down, the Safe Pay page says so and pauses new steps. The escrow list comes from Trustless Work's index (no StackUp database); each escrow's status is read from the chain.
 - Only USD, EUR and CHF amounts use live rates (Reflector). PHP, VND and AED are fixed demo rates, because Reflector's testnet feeds don't cover them. The Reflector contract IDs are testnet-only, so on any other network every rate is a labelled demo rate.
 
 ---

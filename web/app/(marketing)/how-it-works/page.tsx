@@ -42,7 +42,7 @@ const SAFE_PAY_PURPOSES = [
 const SAFE_PAY_STEPS = [
   ["Pay into escrow", "Pick what you're paying for, who you're paying and the amount. StackUp creates a Trustless Work escrow and funds it from your wallet, in Circle's testnet USDC."],
   ["The payee confirms", "The payee marks the milestone done, for example “Enrolment confirmed” or “Keys handed over”. In the demo you can pay Sampaguita Demo College (a fictional school), another persona, or any Stellar address."],
-  ["You approve & release", "Only you can release it, and it can only go to the payee. Trustless Work keeps a 0.3% fee on release."],
+  ["You approve & release", "Only you can release it, and it can only go to the payee. On release, Trustless Work keeps 0.3% and StackUp 0.5%."],
 ];
 
 const CIRCLE_STAGES = [
@@ -235,12 +235,12 @@ export default function HowItWorks() {
                   Carol&apos;s share from her collateral.
                 </li>
                 <li>
-                  <b className="text-ink">3.</b> That round&apos;s recipient still gets the full 200 USDC, and the miss
-                  goes on Carol&apos;s public record.
+                  <b className="text-ink">3.</b> That round&apos;s pot is still the full 200 USDC (the recipient gets 199
+                  after StackUp&apos;s 0.5% fee), and the miss goes on Carol&apos;s public record.
                 </li>
                 <li>
                   <b className="text-ink">4.</b> When Carol&apos;s turn comes, her pot first tops her collateral back up:
-                  she receives 150, and the 50 comes back to her at the end. She can also top it up herself with
+                  she receives 149 (after the 1 USDC fee), and the 50 comes back to her at the end. She can also top it up herself with
                   <b className="text-ink"> Repay</b>.
                 </li>
               </ol>

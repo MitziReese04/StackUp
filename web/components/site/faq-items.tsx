@@ -146,7 +146,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
       {
         id: "safe-pay",
         q: "What is Safe Pay?",
-        a: "Safe Pay is escrow for big payments such as tuition, a rent deposit, a home repair or a purchase. You pay into a Trustless Work escrow on Stellar, the payee confirms they've done their part (for example \"Enrolment confirmed\" or \"Keys handed over\"), then you release the money: it can only go to the payee, and only when you say so. Trustless Work keeps a 0.3% fee on release. In this demo you can pay a fictional school, another persona or any Stellar testnet address, and the escrow uses Circle's testnet USDC.",
+        a: "Safe Pay is escrow for big payments such as tuition, a rent deposit, a home repair or a purchase. You pay into a Trustless Work escrow on Stellar, the payee confirms they've done their part (for example \"Enrolment confirmed\" or \"Keys handed over\"), then you release the money: it can only go to the payee, and only when you say so. On release, Trustless Work keeps a 0.3% fee and StackUp a 0.5% fee. In this demo you can pay a fictional school, another persona or any Stellar testnet address, and the escrow uses Circle's testnet USDC.",
       },
       {
         id: "gaian",
@@ -164,6 +164,11 @@ export const FAQ_GROUPS: FaqGroup[] = [
     id: "safety",
     title: "Safety and privacy",
     items: [
+      {
+        id: "fees",
+        q: "How does StackUp make money?",
+        a: "Three small fees, each shown before you commit: 0.5% of each circle pot when it's paid out, 0.5% of a Safe Pay escrow on release (next to Trustless Work's own 0.3%), and 0.5% on Spend payments. The circle fee is written into the contract and copied into each circle when it's created, so it can't be raised on members later. Joining, collateral, repayments, refunds and vault deposits and withdrawals are free, and a vault's early-withdrawal penalty still goes to charity, not to StackUp.",
+      },
       {
         id: "team-access",
         q: "Can the StackUp team take or freeze my savings?",

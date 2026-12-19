@@ -2,7 +2,7 @@
 # StackUp — one-shot testnet setup. Safe to re-run.
 #
 #  1. checks prerequisites
-#  2. creates + funds identities (admin, alice, bob, carol, dave, school, charity, gaian-settlement)
+#  2. creates + funds identities (admin, alice, bob, carol, dave, school, charity, gaian-settlement, treasury)
 #  3. builds and deploys the circle + vault contracts (reuses existing deployments unless REDEPLOY=1)
 #  4. issues a test USDC asset from `admin` and deploys its Stellar Asset Contract
 #  5. adds USDC trustlines and tops every persona up to 10,000 USDC; adds empty Circle testnet USDC
@@ -41,17 +41,20 @@ mkdir -p "$WASM_OUT"
 (cd "$CONTRACTS_DIR" && stellar contract build --out-dir "$WASM_OUT" >"$CONTRACTS_DIR/out/build.log" 2>&1) || { cat "$CONTRACTS_DIR/out/build.log"; die "contract build failed"; }
 ls "$WASM_OUT"/*.wasm | sed 's/^/  /'
 
+# deploy_contract NAME WASM ENV_KEY REQUIRED_FN [-- constructor args...]
+# Reuses the deployment in .env.local if it still exists and has REQUIRED_FN (so an older build is replaced).
 deploy_contract() {
-  local name="$1" wasm="$2" existing
-  existing="$(env_get "$3")"
+  local name="$1" wasm="$2" key="$3" need="$4" existing
+  shift 4
+  existing="$(env_get "$key")"
   if [[ -n "$existing" && "${REDEPLOY:-0}" != "1" ]] &&
-     stellar contract info interface --id "$existing" --network "$NETWORK" >/dev/null 2>&1; then
+     stellar contract info interface --id "$existing" --network "$NETWORK" 2>/dev/null | grep -q "$need"; then
     info "reusing $name → $existing" >&2
     echo "$existing"
     return
   fi
   local id
-  id="$(stellar contract deploy --wasm "$wasm" --source admin --network "$NETWORK" --alias "$name" 2>/dev/null | tail -n1 | tr -d '\r')"
+  id="$(stellar contract deploy --wasm "$wasm" --source admin --network "$NETWORK" --alias "$name" "$@" 2>/dev/null | tail -n1 | tr -d '\r')"
   [[ "$id" == C* ]] || die "deploying $name failed"
   info "deployed $name → $id" >&2
   echo "$id"
@@ -65,8 +68,11 @@ latest_ledger() {
 OLD_CIRCLE="$(env_get NEXT_PUBLIC_CIRCLE_CONTRACT_ID)"
 OLD_VAULT="$(env_get NEXT_PUBLIC_VAULT_CONTRACT_ID)"
 DEPLOY_LEDGER="$(latest_ledger)"
-CIRCLE_ID="$(deploy_contract stackup_circle "$WASM_OUT/stackup_circle.wasm" NEXT_PUBLIC_CIRCLE_CONTRACT_ID)"
-VAULT_ID="$(deploy_contract stackup_vault "$WASM_OUT/stackup_vault.wasm" NEXT_PUBLIC_VAULT_CONTRACT_ID)"
+(( PAYOUT_FEE_BPS >= 0 && PAYOUT_FEE_BPS <= 100 )) || die "PAYOUT_FEE_BPS must be 0–100 (100 = 1%)."
+info "payout fee: $PAYOUT_FEE_BPS bps → treasury $(addr treasury)"
+CIRCLE_ID="$(deploy_contract stackup_circle "$WASM_OUT/stackup_circle.wasm" NEXT_PUBLIC_CIRCLE_CONTRACT_ID get_fee \
+  -- --fee_bps "$PAYOUT_FEE_BPS" --fee_to "$(addr treasury)")"
+VAULT_ID="$(deploy_contract stackup_vault "$WASM_OUT/stackup_vault.wasm" NEXT_PUBLIC_VAULT_CONTRACT_ID get_vault)"
 # The app reads events from this ledger onward (no database — events are the history).
 START_LEDGER="$(env_get NEXT_PUBLIC_START_LEDGER)"
 if [[ "$CIRCLE_ID" != "$OLD_CIRCLE" || "$VAULT_ID" != "$OLD_VAULT" ]]; then
@@ -86,12 +92,12 @@ else
 fi
 
 step "Adding trustlines & topping up balances"
-for id in "${PERSONAS[@]}" charity gaian-settlement; do
+for id in "${PERSONAS[@]}" charity gaian-settlement treasury; do
   stellar tx new change-trust --source "$id" --line "$ASSET" --network "$NETWORK" >/dev/null 2>&1 || true
 done
-# Trustless Work checks that every escrow role (personas, school, admin as platform/dispute resolver)
+# Trustless Work checks that every escrow role (personas, school, admin as dispute resolver, treasury as platform)
 # can hold Circle's testnet USDC. Empty trustlines; 0.5 XLM reserve each.
-for id in "${PERSONAS[@]}" admin; do
+for id in "${PERSONAS[@]}" admin treasury; do
   stellar tx new change-trust --source "$id" --line "$CIRCLE_USDC" --network "$NETWORK" >/dev/null 2>&1 || true
 done
 TARGET=$((10000 * UNIT))
@@ -138,6 +144,7 @@ TW_KEY_VAL="$(env_get TRUSTLESS_WORK_API_KEY)"
   echo "NEXT_PUBLIC_TOKEN_ISSUER=$ADMIN_ADDR"
   echo "NEXT_PUBLIC_CHARITY_ADDRESS=$(addr charity)"
   echo "NEXT_PUBLIC_GAIAN_SETTLEMENT_ADDRESS=$(addr gaian-settlement)"
+  echo "NEXT_PUBLIC_TREASURY_ADDRESS=$(addr treasury)"
   echo "NEXT_PUBLIC_PERSONA_ADMIN=$ADMIN_ADDR"
   for p in "${PERSONAS[@]}"; do
     echo "NEXT_PUBLIC_PERSONA_$(upper "$p")=$(addr "$p")"

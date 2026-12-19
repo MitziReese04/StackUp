@@ -14,7 +14,10 @@ NETWORK_PASSPHRASE="Test SDF Network ; September 2015"
 HORIZON_URL="https://horizon-testnet.stellar.org"
 
 PERSONAS=(alice bob carol dave school) # school: Sampaguita Demo College, the fictional tuition-escrow receiver
-IDENTITIES=(admin alice bob carol dave school charity gaian-settlement)
+IDENTITIES=(admin alice bob carol dave school charity gaian-settlement treasury)
+# StackUp's revenue: `treasury` receives the circle payout fee, the Safe Pay platform fee and the Spend fee.
+# The payout fee is fixed in the circle contract at deploy (basis points, at most 100 = 1%).
+PAYOUT_FEE_BPS="${PAYOUT_FEE_BPS:-50}"
 # Circle's testnet USDC: what Gaian live mode and Trustless Work escrows use
 CIRCLE_USDC="USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"
 UNIT=10000000 # 7 decimals

@@ -8,6 +8,11 @@ import { FriendlyError } from "./errors";
 export const PAYEE_NAME = "Sampaguita Demo College";
 /** Trustless Work's protocol fee, taken on release (testnet and mainnet). The payee receives the rest. */
 export const TW_FEE_PCT = 0.3;
+/**
+ * StackUp's own fee on Safe Pay: Trustless Work's platform fee, also taken on release and sent to
+ * StackUp's treasury (the escrow's platform address). Escrows made before it existed have none.
+ */
+export const STACKUP_FEE_PCT = 0.5;
 /** Circle's testnet USDC: what Trustless Work escrows settle in (its fee wallet can't hold custom tokens). */
 export const CIRCLE_USDC = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" } as const;
 
@@ -62,7 +67,9 @@ export interface SafePayEscrow {
   amount: string; // decimal USDC
   balance: string; // decimal USDC held by the escrow right now
   fee: string; // Trustless Work's 0.3%, taken on release
-  payeeGets: string;
+  stackupFee: string; // StackUp's platform fee, taken on release ("0" on escrows made before the fee)
+  stackupFeePct: number;
+  payeeGets: string; // after both fees
   payer: string; // approves and releases
   payee: string; // service provider and receiver
   payeeName: string; // the name the payer gave, read from the escrow's title
@@ -75,11 +82,14 @@ export interface SafePayOverview {
   available: boolean; // Trustless Work's testnet API answered
   payee: { name: string; address: string }; // the DEFAULT payee (the demo school), not the only one
   feePct: number;
+  stackupFeePct: number; // for new escrows
   escrows: SafePayEscrow[];
   error?: string;
 }
 
 export const feeOf = (amount: number) => Math.round(amount * TW_FEE_PCT * 1e5) / 1e7; // 0.3%, 7 decimals
+/** StackUp's Safe Pay fee on an amount, at 7 decimals. */
+export const stackupFeeOf = (amount: number, pct = STACKUP_FEE_PCT) => Math.round(amount * pct * 1e5) / 1e7;
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;

@@ -8,12 +8,17 @@ export type GaianMode = "mock" | "live";
  *  Live: Circle's testnet USDC, or XLM converted to USDC on the Stellar DEX. */
 export type SourceAsset = "USDC" | "XLM";
 
+/** StackUp's fee on Spend payments in mock mode, paid to StackUp's treasury in the same transaction. */
+export const STACKUP_SPEND_FEE_PCT = 0.5;
+
 export interface GaianQuote {
   quoteId: string;
   fiatAmount: number;
   fiatCurrency: string;
   totalInToken: string; // decimal string, USDC to deliver (fees included)
   feeLabel: string; // e.g. "₱15" (mock bank fee) or "$0.19" (Gaian fee, USD)
+  /** StackUp's fee, already inside totalInToken: e.g. "0.5% · 0.13 USDC", or null when there is none. */
+  stackupFeeLabel: string | null;
   rate: number; // fiat per 1 USDC
   expiresAt: number; // unix ms
   bank: { name: string; accountName: string; accountNumberMasked: string };
