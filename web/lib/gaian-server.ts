@@ -549,8 +549,8 @@ async function liveQuote(args: { qrString: string; fiatAmount: number; walletAdd
     fiatAmount: num(q.fiatAmount),
     fiatCurrency: str(q.fiatCurrency),
     totalInToken: str(q.settlementAmount),
-    feeLabel: `${feeUsd.toFixed(2)} Gaian fee`,
-    stackupFeeLabel: tenantUsd > 0 ? `${tenantUsd.toFixed(2)} (partner fee via Gaian)` : null,
+    feeLabel: `$${feeUsd.toFixed(2)} Gaian fee`,
+    stackupFeeLabel: tenantUsd > 0 ? `$${tenantUsd.toFixed(2)} (partner fee via Gaian)` : null,
     rate: num(q.exchangeRate),
     expiresAt: q.expiresAt ? new Date(str(q.expiresAt)).getTime() : Date.now() + 120_000,
     bank: {

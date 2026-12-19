@@ -20,8 +20,8 @@ StackUp runs savings circles (paluwagan / tontine / hui / ROSCA) and locked goal
 
 | Part | Status | Details |
 |---|---|---|
-| Circle contract | **Real**, deployed on testnet | [`CAB6PB…TNUG`](https://stellar.expert/explorer/testnet/contract/CAB6PBSUEC76F5JW7FMGBK5WNAOLIU4BM4HRS7GPSOBVDWNGX5BQTNUG) |
-| Vault contract | **Real**, deployed on testnet | [`CBHA35…VHZR`](https://stellar.expert/explorer/testnet/contract/CBHA356QLHATWPYAFCA23F5YCAXZSYI6NP6NNQLBUC6HDXIMZTTJVHZR) |
+| Circle contract | **Real**, deployed on testnet | [`CAJBTG…OKCS`](https://stellar.expert/explorer/testnet/contract/CAJBTGTR2XC6XJLW5HZAJUFHRK4V5JHKR4PPDAIYED3V5NRSROGPOKCS) |
+| Vault contract | **Real**, deployed on testnet | [`CC3EWY…K6DL`](https://stellar.expert/explorer/testnet/contract/CC3EWYNVHRBBSWI3PJ6PHOQ5G76YWHUMRQZ3HQ7MGZVWIHAW33M7K6DL) |
 | USDC | **Test token** | A Stellar asset issued by the StackUp admin account ([`GCCOMV…3BAI`](https://stellar.expert/explorer/testnet/account/GCCOMVKEYEMQ55GIZD7H7OODU7IEY2XNNHZOWO4O4JXWCB2JAZHD3BAI)), wrapped as a Soroban token ([`CCS76I…AWIV`](https://stellar.expert/explorer/testnet/contract/CCS76IKFKVV5ZSYCSBO4LF2EPE5YMOMO3UE5XX2GRDIOXHKAJ5PHAWIV)). It is not Circle's USDC and has no real value. |
 | Wallet signing | **Real** | Stellar Wallets Kit (Freighter, xBull, …) signs real testnet transactions. |
 | Persona demo signer | **Demo shortcut** | `/api/demo/sign` signs as Alice, Bob, Carol, Dave or Admin with keys held on the server, so a demo needs no wallet. Testnet only. |
@@ -194,7 +194,7 @@ web/
 ## Quick start
 
 ```bash
-# 1. Contracts: unit tests (35 tests)
+# 1. Contracts: unit tests (39 tests)
 cd contracts && cargo test && cd ..
 
 # 2. Testnet: identities, deploy, test USDC, bindings, web/.env.local
@@ -231,7 +231,7 @@ npm run dev            # http://localhost:3000
 **Checks:**
 
 ```bash
-cd contracts && cargo test                     # 35 passed (26 circle + 9 vault)
+cd contracts && cargo test                     # 39 passed (30 circle + 9 vault)
 cd web && npm run lint && npm run build        # 0 errors
 ```
 
