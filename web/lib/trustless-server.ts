@@ -18,6 +18,8 @@ import {
   isPurpose,
   PAYEE_NAME,
   purposeOf,
+  stackupFeeOf,
+  STACKUP_FEE_PCT,
   TW_FEE_PCT,
   type PurposeId,
   type SafePayAction,
@@ -42,6 +44,23 @@ const TESTNET = PASSPHRASE === "Test SDF Network ; September 2015";
 /** The default payee: the demo school persona. */
 const SCHOOL = process.env.NEXT_PUBLIC_PERSONA_SCHOOL ?? "";
 const ADMIN = process.env.NEXT_PUBLIC_PERSONA_ADMIN ?? "";
+/** StackUp's treasury: the escrow's platform address, so Trustless Work sends it StackUp's platform fee on release. */
+const TREASURY = process.env.NEXT_PUBLIC_TREASURY_ADDRESS ?? "";
+/** New escrows: the treasury as platform with StackUp's fee, or (no treasury configured) the admin with none. */
+const PLATFORM = TREASURY || ADMIN;
+const NEW_FEE_PCT = TREASURY ? STACKUP_FEE_PCT : 0;
+
+/**
+ * The platform fee an escrow carries, as a percent. Trustless Work's API takes a percent (0.5) and
+ * the contract stores basis points (50); accept either reading of StackUp's fee and nothing else.
+ * Returns null for any other value.
+ */
+function platformFeePct(raw: unknown): number | null {
+  const v = Number(raw);
+  if (v === 0) return 0;
+  if (v === STACKUP_FEE_PCT || v === STACKUP_FEE_PCT * 100) return STACKUP_FEE_PCT;
+  return null;
+}
 
 /** Circle's testnet USDC, as a Stellar Asset Contract. Escrows must hold exactly this token. */
 const USDC_SAC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
@@ -181,11 +200,13 @@ function isSafePay(e: ChainEscrow): boolean {
     e.roles?.service_provider === payee &&
     payee !== e.roles?.approver &&
     payee !== ADMIN &&
-    e.roles?.platform === ADMIN &&
+    (!TREASURY || payee !== TREASURY) &&
     e.roles?.dispute_resolver === ADMIN &&
     e.roles?.approver === e.roles?.release_signer &&
     e.trustline?.address === USDC_SAC &&
-    Number(e.platform_fee) === 0
+    // Before StackUp's fee: admin as platform, no fee. Since: the treasury as platform, StackUp's fee.
+    ((e.roles?.platform === ADMIN && platformFeePct(e.platform_fee) === 0) ||
+      (Boolean(TREASURY) && e.roles?.platform === TREASURY && platformFeePct(e.platform_fee) === STACKUP_FEE_PCT))
   );
 }
 
@@ -202,6 +223,8 @@ function statusOf(e: ChainEscrow, balance: bigint): SafePayStatus {
 function view(contractId: string, e: ChainEscrow, balance: bigint): SafePayEscrow {
   const amount = Number(e.amount) / 1e7;
   const fee = feeOf(amount);
+  const stackupFeePct = platformFeePct(e.platform_fee) ?? 0;
+  const stackupFee = stackupFeeOf(amount, stackupFeePct);
   const m = e.milestones[0] ?? { description: "", status: "pending", evidence: "", approved: false };
   return {
     contractId,
@@ -210,7 +233,9 @@ function view(contractId: string, e: ChainEscrow, balance: bigint): SafePayEscro
     amount: decimal(e.amount),
     balance: decimal(balance),
     fee: fee.toFixed(7).replace(/\.?0+$/, ""),
-    payeeGets: (amount - fee).toFixed(7).replace(/\.?0+$/, ""),
+    stackupFee: stackupFee.toFixed(7).replace(/\.?0+$/, "") || "0",
+    stackupFeePct,
+    payeeGets: (amount - fee - stackupFee).toFixed(7).replace(/\.?0+$/, ""),
     payer: e.roles.approver,
     payee: e.roles.receiver,
     payeeName: payeeNameFor(e.roles.receiver, e.title.includes(": ") ? e.title.slice(e.title.lastIndexOf(": ") + 2) : ""),
@@ -279,11 +304,11 @@ async function checkXdr(xdrB64: string, x: Expect): Promise<void> {
     if (args[0] !== x.signer) throw bad("it deploys for another account");
     const e = findEscrow(args);
     if (!e) throw bad("it has no escrow settings");
-    const want = { approver: x.signer, release_signer: x.signer, receiver: x.payee, service_provider: x.payee, platform: ADMIN, dispute_resolver: ADMIN };
+    const want = { approver: x.signer, release_signer: x.signer, receiver: x.payee, service_provider: x.payee, platform: PLATFORM, dispute_resolver: ADMIN };
     for (const [k, v] of Object.entries(want)) if (e.roles[k as keyof ChainEscrow["roles"]] !== v) throw bad(`its ${k} role is wrong`);
     if (BigInt(e.amount) !== x.amount) throw bad("its amount is wrong");
     if (e.trustline?.address !== USDC_SAC) throw bad("it isn't in Circle's testnet USDC");
-    if (Number(e.platform_fee) !== 0) throw bad("it adds a platform fee");
+    if (platformFeePct(e.platform_fee) !== NEW_FEE_PCT) throw bad("its platform fee isn't StackUp's");
     if (!String(e.engagement_id).startsWith(`${ENGAGEMENT_PREFIX}${x.purpose}-`)) throw bad("it isn't a StackUp Safe Pay escrow");
     if (e.milestones?.length !== 1 || e.milestones[0].description !== x.milestone) throw bad("its milestone is wrong");
     if (e.title !== titleFor(x.purpose, x.payeeName ?? "")) throw bad("its title is wrong");
@@ -317,7 +342,7 @@ interface TwListItem {
 
 /** Escrows where `address` is the payer or the payee, newest first, with live on-chain status. */
 export async function overview(address: string): Promise<SafePayOverview> {
-  const base: SafePayOverview = { enabled: safePayEnabled(), available: false, payee: { name: PAYEE_NAME, address: SCHOOL }, feePct: TW_FEE_PCT, escrows: [] };
+  const base: SafePayOverview = { enabled: safePayEnabled(), available: false, payee: { name: PAYEE_NAME, address: SCHOOL }, feePct: TW_FEE_PCT, stackupFeePct: NEW_FEE_PCT, escrows: [] };
   if (!base.enabled) return base;
   const hit = listCache.get(address);
   if (hit && Date.now() - hit.at < LIST_CACHE_MS) return hit.v;
@@ -372,6 +397,7 @@ async function expectFor(b: StepBody): Promise<Expect> {
     if (!StrKey.isValidEd25519PublicKey(payee)) throw new HttpError(400, "That payee address isn't a valid Stellar address (it starts with G).");
     if (payee === b.address) throw new HttpError(400, "You can't pay yourself. Pick another payee.");
     if (b.address === ADMIN || payee === ADMIN) throw new HttpError(400, "StackUp's admin resolves disputes, so it can't be the payer or the payee.");
+    if (TREASURY && (b.address === TREASURY || payee === TREASURY)) throw new HttpError(400, "StackUp's treasury collects the platform fee, so it can't be the payer or the payee.");
     const amount = Number(b.amount);
     if (!(amount >= 1 && amount <= MAX_AMOUNT)) throw new HttpError(400, `Payments must be between 1 and ${MAX_AMOUNT} USDC.`);
     if (!isPurpose(b.purpose)) throw new HttpError(400, "Pick what you're paying for.");
@@ -431,13 +457,13 @@ export async function build(b: StepBody): Promise<{ xdr: string }> {
         roles: {
           approver: x.signer,
           serviceProvider: x.payee,
-          platformAddress: ADMIN,
+          platformAddress: PLATFORM,
           releaseSigner: x.signer,
           disputeResolver: ADMIN,
           receiver: x.payee,
         },
         amount,
-        platformFee: 0,
+        platformFee: NEW_FEE_PCT, // percent; Trustless Work sends it to the platform address on release
         milestones: [{ description: x.milestone }],
         trustline: { address: USDC_ISSUER, symbol: "USDC" },
       });

@@ -56,6 +56,8 @@ export interface PayoutPreview {
   /** Contributions so far plus the collateral that would cover anyone who hasn't paid. */
   gross: bigint;
   shortfall: bigint;
+  /** StackUp's payout fee (the circle's fee_bps of the gross pot). */
+  fee: bigint;
   /** Members who haven't paid this round. */
   missing: number;
   /** Of those, how many collateral can't fully cover. */
@@ -67,8 +69,8 @@ export interface PayoutPreview {
 
 /**
  * What `payout` would do if called now. Mirrors the contract: unpaid members are covered from
- * collateral (the rest becomes debt), then the recipient's pot pays their debt, refills their
- * collateral, and the rest goes to them. Assumes nobody else pays before the payout.
+ * collateral (the rest becomes debt), then StackUp's payout fee comes off the pot, then it pays
+ * the recipient's debt, refills their collateral, and the rest goes to them. Assumes nobody else pays before the payout.
  */
 export function payoutPreview(b: CircleBundle): PayoutPreview | null {
   const c = b.circle;
@@ -94,31 +96,49 @@ export function payoutPreview(b: CircleBundle): PayoutPreview | null {
     }
   }
   const full = C * BigInt(c.members.length);
-  const debtSettled = rDebt < gross ? rDebt : gross;
+  const fee = payoutFee(gross, c.fee_bps);
+  const afterFee = gross - fee;
+  const debtSettled = rDebt < afterFee ? rDebt : afterFee;
   const missingColl = C - rColl;
-  const left = gross - debtSettled;
+  const left = afterFee - debtSettled;
   const refilled = missingColl > zero ? (missingColl < left ? missingColl : left) : zero;
   return {
     recipient,
     full,
     gross,
     shortfall: full - gross,
+    fee,
     missing,
     uncoveredMisses,
     debtSettled,
     refilled,
-    net: gross - debtSettled - refilled,
+    net: afterFee - debtSettled - refilled,
   };
 }
 
+/** StackUp's fee on a pot, rounded down like the contract: gross × bps / 10,000. */
+export function payoutFee(gross: bigint, feeBps: number | undefined): bigint {
+  // Circles in a contract deployed before the fee have no fee_bps.
+  return (gross * BigInt(feeBps ?? 0)) / BigInt(10_000);
+}
+
+/** "0.5%" from basis points. */
+export function bpsLabel(bps: number): string {
+  return `${Number((bps / 100).toFixed(2))}%`;
+}
+
 /** One-line summary of a payout's breakdown, for toasts and the tx sheet. */
-export function payoutBreakdown(p: { gross: bigint; shortfall: bigint; debtSettled: bigint; refilled: bigint; net: bigint }, fmt: (u: bigint) => string): string {
+export function payoutBreakdown(
+  p: { gross: bigint; shortfall: bigint; fee?: bigint; debtSettled: bigint; refilled: bigint; net: bigint },
+  fmt: (u: bigint) => string,
+): string {
   const zero = BigInt(0);
   const parts = [`Pot ${fmt(p.gross)}`];
   if (p.shortfall > zero) parts.push(`${fmt(p.shortfall)} short`);
+  if (p.fee && p.fee > zero) parts.push(`${fmt(p.fee)} StackUp fee`);
   if (p.debtSettled > zero) parts.push(`${fmt(p.debtSettled)} paid debt`);
   if (p.refilled > zero) parts.push(`${fmt(p.refilled)} refilled collateral`);
-  if (p.debtSettled > zero || p.refilled > zero) parts.push(`${fmt(p.net)} received`);
+  if (p.debtSettled > zero || p.refilled > zero || (p.fee ?? zero) > zero) parts.push(`${fmt(p.net)} received`);
   return parts.join(" · ");
 }
 

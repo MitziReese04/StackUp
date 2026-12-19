@@ -3,7 +3,9 @@
 import { CalendarClock, Coins, ShieldCheck, Users } from "lucide-react";
 import { useState } from "react";
 import { Slider } from "@/components/ui/misc";
+import { bpsLabel } from "@/lib/circle-utils";
 import { formatNumber } from "@/lib/format";
+import { useCircleFee } from "@/lib/queries";
 import { RateTag } from "@/components/rate-tag";
 import { CURRENCIES, type Currency, formatLocal } from "@/lib/rates";
 import { useRates } from "@/lib/use-rates";
@@ -16,7 +18,7 @@ const PERIODS = [
   { id: "month", label: "Monthly", days: 30, noun: "month" },
 ] as const;
 
-/** Circle maths, computed exactly the way the contract does it. */
+/** Circle maths, computed exactly the way the contract does it (including StackUp's payout fee, read from the contract). */
 export function CircleCalculator() {
   const [members, setMembers] = useState(6);
   const [contribution, setContribution] = useState(50);
@@ -25,7 +27,10 @@ export function CircleCalculator() {
   const { rates } = useRates();
 
   const period = PERIODS.find((p) => p.id === periodId)!;
-  const pot = members * contribution;
+  const feeBps = useCircleFee().data?.fee_bps ?? 0;
+  const gross = members * contribution;
+  const fee = Math.floor(gross * feeBps) / 10_000;
+  const pot = gross - fee;
   const totalDays = members * period.days;
   const durationLabel =
     period.id === "month" ? `${members} months` : `${formatNumber(totalDays / 7, 0)} weeks`;
@@ -116,7 +121,7 @@ export function CircleCalculator() {
         <div className="relative">
           <p className="label-micro text-lime-300">Your payout</p>
           <p className="mt-2 text-[44px] leading-[48px] font-bold" aria-live="polite">
-            <span className="num">{formatNumber(pot, 0)}</span> <span className="text-h3 text-white/70">USDC</span>
+            <span className="num">{formatNumber(pot, pot % 1 ? 2 : 0)}</span> <span className="text-h3 text-white/70">USDC</span>
           </p>
           <p className="num mt-1 text-small text-white/70">
             ≈ {formatLocal(pot, currency, rates)} <RateTag currency={currency} parens className="text-white/50 hover:text-white" />
@@ -130,6 +135,16 @@ export function CircleCalculator() {
                 the full pot <b className="text-white">once</b>.
               </span>
             </li>
+            {feeBps > 0 && (
+              <li className="flex gap-3">
+                <Coins className="mt-0.5 size-5 shrink-0 text-white/50" aria-hidden />
+                <span className="text-white/85">
+                  Pot <b className="num text-white">{formatNumber(gross)} USDC</b>, less StackUp&apos;s{" "}
+                  <b className="num text-white">{bpsLabel(feeBps)}</b> fee ({formatNumber(fee)} USDC). That&apos;s all StackUp
+                  charges on a circle.
+                </span>
+              </li>
+            )}
             <li className="flex gap-3">
               <ShieldCheck className="mt-0.5 size-5 shrink-0 text-lime-300" aria-hidden />
               <span className="text-white/85">

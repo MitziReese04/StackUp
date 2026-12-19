@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Eye,
   FileCheck2,
+  Percent,
   FlaskConical,
   Info,
   KeyRound,
@@ -36,6 +37,11 @@ const GUARANTEES = [
     text: "Joining, paying, cancelling, withdrawing and approving all require the signature of the account they affect. Nobody can act for you.",
   },
   {
+    icon: Percent,
+    title: "Fees fixed in code",
+    text: "StackUp's circle payout fee (0.5% of each pot) is set when the contract is deployed, capped at 1% in code, and copied into each circle when it's created. Nobody can raise it on a circle later, and if it can't be paid the payout goes ahead without it.",
+  },
+  {
     icon: FileCheck2,
     title: "Rules checked before money moves",
     text: "Amounts must be positive, members unique, the creator one of the members, penalties at most 50%, guardian thresholds possible, and unlock dates in the future.",
@@ -53,7 +59,7 @@ const GUARANTEES = [
   {
     icon: ListChecks,
     title: "Tested end to end",
-    text: "35 automated tests cover full circles, defaults, debt and repayment, failed transfers, pokes, deadlines, cancellations, unlocks, penalties, guardian votes and bad inputs. Several check after every step that no money is created or lost.",
+    text: "39 automated tests cover full circles, defaults, debt and repayment, the payout fee, failed transfers, pokes, deadlines, cancellations, unlocks, penalties, guardian votes and bad inputs. Several check after every step that no money is created or lost.",
   },
 ];
 
@@ -84,6 +90,10 @@ const TESTS = [
   ["Circle", "A pot that can't be delivered is set aside, the circle carries on, and the recipient collects it later"],
   ["Circle", "A refund that can't be delivered doesn't block cancelling for everyone else"],
   ["Circle", "Only the member can collect money set aside for them"],
+  ["Circle", "StackUp's payout fee goes to the treasury and isn't counted as a shortfall"],
+  ["Circle", "The fee comes off the pot first, then debt, then collateral, then the recipient"],
+  ["Circle", "A payout fee above 1% is rejected when the contract is deployed"],
+  ["Circle", "If the fee can't be paid, the payout goes ahead without it"],
   ["Vault", "Deposits from the owner and a third party, withdraw after unlock"],
   ["Vault", "Early withdrawal sends the right penalty to its recipient"],
   ["Vault", "2-of-3 guardian approval allows one penalty-free withdrawal, then the vault locks again; 1 of 3 doesn't; revoke works"],
@@ -100,7 +110,7 @@ const LIMITS = [
   "The contracts are tested but have not had an independent security audit.",
   "Gaian runs in mock mode by default: the on-chain transfer is real, the bank payout is simulated. Live mode uses Gaian's sandbox on Stellar testnet, which settles in Circle's testnet USDC, so vault savings can only be spent in mock mode.",
   "Before you sign a Gaian payment, StackUp's server checks that the transaction pays exactly that order from your account on testnet. Gaian account links have no login, so wallet ownership isn't proven when a verification link is requested.",
-  "Safe Pay escrows are Trustless Work contracts on testnet, not StackUp's. StackUp checks every transaction Trustless Work prepares before you sign it, and reads each escrow's state from the chain. They use Circle's testnet USDC from your wallet (not vault savings), and Trustless Work keeps a 0.3% fee on release. When Trustless Work's API is down, new escrow steps pause; escrows already on Stellar are unaffected.",
+  "Safe Pay escrows are Trustless Work contracts on testnet, not StackUp's. StackUp checks every transaction Trustless Work prepares before you sign it, and reads each escrow's state from the chain. They use Circle's testnet USDC from your wallet (not vault savings), and on release Trustless Work keeps a 0.3% fee and StackUp a 0.5% platform fee. When Trustless Work's API is down, new escrow steps pause; escrows already on Stellar are unaffected.",
   "Only USD, EUR and CHF amounts use live rates, read from Reflector's price oracles on Stellar testnet. Reflector has no PHP, VND or AED feed, so those are fixed rates labelled \"demo rate\", and so is any rate when the oracle can't be reached. Rates are for display only; the contracts never use them.",
   "The Stellar RPC node keeps only about 7 days of events, so older activity drops out of feeds and certificates; keeping it would need an indexer. Balances, deposits and member records (including debt) always come from contract storage.",
   "A Proof of Savings certificate proves what the contracts recorded. It doesn't prove identity or creditworthiness.",
@@ -180,7 +190,7 @@ export default function Trust() {
 
       <section className="py-20" aria-labelledby="tests">
         <Container className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
-          <SectionHeading id="tests" eyebrow="Test suite" title="35 tests, all passing">
+          <SectionHeading id="tests" eyebrow="Test suite" title="39 tests, all passing">
             Run them yourself with <code className="num text-[15px]">cargo test</code> in the contracts folder.
           </SectionHeading>
           <ul className="space-y-2">

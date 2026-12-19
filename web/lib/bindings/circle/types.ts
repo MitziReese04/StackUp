@@ -43,10 +43,14 @@ export interface PayoutEvent {
      */
     amount?: bigint;
     /**
-     * The gross pot before debt and collateral refill.
+     * The gross pot before the fee, debt and collateral refill.
      */
     pot?: bigint;
     shortfall?: bigint;
+    /**
+     * StackUp's payout fee taken from the pot.
+     */
+    fee?: bigint;
   };
 }
 
@@ -61,6 +65,14 @@ export interface RepaidEvent {
     debt_paid?: bigint;
     refilled?: bigint;
   };
+}
+
+/**
+ * The fee set when the contract was deployed. Every new circle copies it.
+ */
+export interface FeeConfig {
+  fee_bps: number;
+  fee_to: string;
 }
 
 /**
@@ -99,6 +111,14 @@ export interface CircleInfo {
   contribution: bigint;
   created_at: bigint;
   creator: string;
+  /**
+   * StackUp's payout fee for this circle, in basis points of each pot (50 = 0.5%).
+   */
+  fee_bps: number;
+  /**
+   * Where the payout fee goes.
+   */
+  fee_to: string;
   id: number;
   joined_count: number;
   members: Array<string>;
@@ -163,7 +183,8 @@ export const CircleError = {
   22 : { message: "CannotNudgeSelf" },
   23 : { message: "AlreadyNudged" },
   24 : { message: "InvalidMessage" },
-  25 : { message: "NothingHeld" }
+  25 : { message: "NothingHeld" },
+  26 : { message: "InvalidFee" }
 }
 
 /**
@@ -275,6 +296,10 @@ export interface PayoutRecord {
    */
   debt_settled: bigint;
   defaults: number;
+  /**
+   * StackUp's payout fee, taken from the gross pot first.
+   */
+  fee: bigint;
   /**
    * True if the transfer failed and `net` was set aside.
    */

@@ -67,6 +67,10 @@ function who(id) {
 const alice = who("alice");
 const school = who("school");
 const admin = who("admin");
+// StackUp's platform fee, as the app sets it (web/lib/safe-pay.ts STACKUP_FEE_PCT), paid to the treasury.
+const STACKUP_FEE_PCT = 0.5;
+const TREASURY = env.NEXT_PUBLIC_TREASURY_ADDRESS;
+if (!TREASURY) die("NEXT_PUBLIC_TREASURY_ADDRESS is missing. Run scripts/setup.sh.");
 
 async function tw(method, path, body) {
   const res = await fetch(`${API}${path}`, {
@@ -140,7 +144,7 @@ async function ensureCircleUsdc(signer, need) {
 }
 
 if (assetArg === "circle") await ensureCircleUsdc(alice, AMOUNT);
-const before = { alice: await usdc(alice.address), school: await usdc(school.address) };
+const before = { alice: await usdc(alice.address), school: await usdc(school.address), treasury: await usdc(TREASURY) };
 console.log(`Trustless Work smoke test · ${AMOUNT} USDC (${assetArg}) · alice ${alice.address.slice(0, 6)}… → school ${school.address.slice(0, 6)}…`);
 
 // 1. Deploy (Alice signs; nothing moves)
@@ -152,13 +156,13 @@ const deploy = await tw("POST", "/deployer/single-release", {
   roles: {
     approver: alice.address,
     serviceProvider: school.address,
-    platformAddress: admin.address,
+    platformAddress: TREASURY,
     releaseSigner: alice.address,
     disputeResolver: admin.address,
     receiver: school.address,
   },
   amount: AMOUNT,
-  platformFee: 0,
+  platformFee: STACKUP_FEE_PCT,
   milestones: [{ description: "Semester 1 enrolment confirmed" }],
   trustline: { address: ISSUER, symbol: "USDC" },
 });
@@ -191,11 +195,14 @@ await signAndSend("approve milestone (alice)", approve.unsignedTransaction, alic
 const release = await tw("POST", "/escrow/single-release/release-funds", { contractId, releaseSigner: alice.address });
 const { hash: releaseHash } = await signAndSend("release funds (alice)", release.unsignedTransaction, alice, { contractId });
 
-const after = { alice: await usdc(alice.address), school: await usdc(school.address) };
+const after = { alice: await usdc(alice.address), school: await usdc(school.address), treasury: await usdc(TREASURY) };
 const received = +(after.school - before.school).toFixed(7);
+const toTreasury = +(after.treasury - before.treasury).toFixed(7);
 console.log("\nResult");
 console.log(`  escrow contract   ${EXPERT}/contract/${contractId}`);
 console.log(`  release tx        ${EXPERT}/tx/${releaseHash}`);
 console.log(`  alice paid        ${+(before.alice - afterFund).toFixed(7)} USDC`);
 console.log(`  school received   ${received} USDC`);
 console.log(`  fees on release   ${+(AMOUNT - received).toFixed(7)} USDC (${(((AMOUNT - received) / AMOUNT) * 100).toFixed(2)}%)`);
+console.log(`  StackUp treasury  ${toTreasury} USDC (${((toTreasury / AMOUNT) * 100).toFixed(2)}%, expected ${STACKUP_FEE_PCT}%)`);
+console.log(`  Trustless Work    ${+(AMOUNT - received - toTreasury).toFixed(7)} USDC`);

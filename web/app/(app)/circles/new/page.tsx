@@ -11,8 +11,9 @@ import { Card } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/misc";
 import { WizardSteps } from "@/components/wizard";
 import { circleActions } from "@/lib/actions";
-import { periodLabel } from "@/lib/circle-utils";
+import { bpsLabel, periodLabel } from "@/lib/circle-utils";
 import { formatNumber, toNumber, toUnits } from "@/lib/format";
+import { useCircleFee } from "@/lib/queries";
 import { useMe } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +48,9 @@ export default function NewCirclePage() {
           : null;
   const each = units ? toNumber(units) : 0;
   const n = members.length;
+  const feeBps = useCircleFee().data?.fee_bps ?? 0;
+  const pot = each * Math.max(n, 2);
+  const fee = Math.floor(pot * feeBps) / 10_000;
 
   const next = () => {
     setTouched(true);
@@ -68,8 +72,14 @@ export default function NewCirclePage() {
       <p className="mt-2 text-ink">
         Each person pays <strong className="num">{formatNumber(each)} USDC</strong> every{" "}
         <strong>{periodLabel(period)}</strong> and receives{" "}
-        <strong className="num text-gold-600 dark:text-gold-400">{formatNumber(each * Math.max(n, 2))} USDC</strong> once.
+        <strong className="num text-gold-600 dark:text-gold-400">{formatNumber(pot)} USDC</strong> once.
       </p>
+      {feeBps > 0 && (
+        <p className="mt-2 text-ink-2">
+          StackUp fee: <strong className="num">{bpsLabel(feeBps)}</strong> of each pot ({formatNumber(fee)} USDC), so you take home{" "}
+          <strong className="num">{formatNumber(pot - fee)} USDC</strong>.
+        </p>
+      )}
       <p className="mt-2 text-ink-2">
         Collateral: <strong className="num">{formatNumber(each)} USDC</strong>, refunded at the end if you never miss a payment.
       </p>
@@ -144,6 +154,16 @@ export default function NewCirclePage() {
                   <dt className="label-micro text-muted">Every</dt>
                   <dd className="text-h3 font-semibold">{periodLabel(period)}</dd>
                 </div>
+                <div>
+                  <dt className="label-micro text-muted">Pot</dt>
+                  <dd className="num text-h3 font-semibold">{formatNumber(pot)} USDC</dd>
+                </div>
+                <div>
+                  <dt className="label-micro text-muted">StackUp fee</dt>
+                  <dd className="num text-h3 font-semibold">
+                    {feeBps > 0 ? `${bpsLabel(feeBps)} · ${formatNumber(fee)} USDC` : "None"}
+                  </dd>
+                </div>
               </dl>
               <div>
                 <p className="label-micro mb-2 text-muted">Payout order</p>
@@ -158,6 +178,7 @@ export default function NewCirclePage() {
               </div>
               <p className="rounded-[12px] bg-surface-2 p-3 text-small text-ink-2">
                 Each member joins by locking {formatNumber(each)} USDC as collateral. The circle starts automatically when everyone has joined.
+                {feeBps > 0 && " The fee is written into the circle when you create it, so members see it before they join and it can never change."}
               </p>
             </div>
           )}

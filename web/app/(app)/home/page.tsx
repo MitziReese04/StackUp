@@ -223,7 +223,7 @@ export default function HomePage() {
             text={
               isPayee
                 ? `${Number(e.amount).toLocaleString("en-US")} USDC is waiting in escrow for you.`
-                : `${e.payeeName} confirmed: ${e.milestone.description}. ${Number(e.payeeGets).toLocaleString("en-US", { maximumFractionDigits: 7 })} USDC goes to them after the 0.3% Trustless Work fee.`
+                : `${e.payeeName} confirmed: ${e.milestone.description}. ${Number(e.payeeGets).toLocaleString("en-US", { maximumFractionDigits: 7 })} USDC goes to them after fees.`
             }
             action={
               <Button size="sm" asChild>

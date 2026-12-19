@@ -21,6 +21,10 @@
 //!   with `claim_held`.
 //! * While forming, the creator can cancel the circle; everyone who joined gets their
 //!   collateral back.
+//! * StackUp's fee: a payout fee (basis points of each pot) and the address it goes to are fixed
+//!   when the contract is deployed, capped at `MAX_FEE_BPS` (1%), and copied into each circle when
+//!   it's created, so members see the exact fee before they join. Nobody can change it later. If
+//!   the fee transfer fails, the fee is skipped and the recipient gets it instead.
 
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
@@ -37,6 +41,9 @@ pub const MIN_PERIOD_SECS: u64 = 30;
 pub const MAX_NAME_LEN: u32 = 48;
 /// Nudges carry the index of a preset message (the app holds the texts), never free text.
 pub const NUDGE_MESSAGES: u32 = 4;
+/// The highest payout fee the contract accepts at deploy time: 100 basis points = 1%.
+pub const MAX_FEE_BPS: u32 = 100;
+const BPS: i128 = 10_000;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -67,6 +74,7 @@ pub enum CircleError {
     AlreadyNudged = 23,
     InvalidMessage = 24,
     NothingHeld = 25,
+    InvalidFee = 26,
 }
 
 #[contracttype]
@@ -107,6 +115,18 @@ pub struct CircleInfo {
     pub shortfall_received: i128,
     /// Sum of every round's shortfall.
     pub total_short: i128,
+    /// StackUp's payout fee for this circle, in basis points of each pot (50 = 0.5%).
+    pub fee_bps: u32,
+    /// Where the payout fee goes.
+    pub fee_to: Address,
+}
+
+/// The fee set when the contract was deployed. Every new circle copies it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FeeConfig {
+    pub fee_bps: u32,
+    pub fee_to: Address,
 }
 
 #[contracttype]
@@ -140,6 +160,8 @@ pub struct PayoutRecord {
     pub recipient: Address,
     /// The real gross pot: contributions plus collateral cover.
     pub amount: i128,
+    /// StackUp's payout fee, taken from the gross pot first.
+    pub fee: i128,
     pub time: u64,
     pub defaults: u32,
     /// Full pot (members × contribution) minus `amount`.
@@ -164,6 +186,7 @@ pub enum DataKey {
     Payouts(u32),
     /// Last round (`round + 1`) in which the first address nudged the second.
     Nudge(u32, Address, Address),
+    Fee,
 }
 
 // ---------------------------------------------------------------- events
@@ -219,9 +242,11 @@ pub struct Payout {
     pub round: u32,
     /// What was paid to the recipient (or set aside for them, see `FundsHeld`).
     pub amount: i128,
-    /// The gross pot before debt and collateral refill.
+    /// The gross pot before the fee, debt and collateral refill.
     pub pot: i128,
     pub shortfall: i128,
+    /// StackUp's payout fee taken from the pot.
+    pub fee: i128,
 }
 
 #[contractevent]
@@ -482,6 +507,13 @@ fn send_or_hold(
     false
 }
 
+fn fee_config(env: &Env) -> FeeConfig {
+    match env.storage().instance().get::<_, FeeConfig>(&DataKey::Fee) {
+        Some(f) => f,
+        None => panic_with_error!(env, CircleError::InvalidFee),
+    }
+}
+
 fn with_recipient(mut c: CircleInfo) -> CircleInfo {
     c.recipient = if c.status == CircleStatus::Active {
         c.members.get(c.round)
@@ -496,6 +528,22 @@ pub struct CircleContract;
 
 #[contractimpl]
 impl CircleContract {
+    /// Runs once, at deploy. Fixes StackUp's payout fee for every circle this contract will hold.
+    pub fn __constructor(env: Env, fee_bps: u32, fee_to: Address) {
+        if fee_bps > MAX_FEE_BPS {
+            panic_with_error!(&env, CircleError::InvalidFee);
+        }
+        env.storage()
+            .instance()
+            .set(&DataKey::Fee, &FeeConfig { fee_bps, fee_to });
+        bump_instance(&env);
+    }
+
+    /// The payout fee new circles get: basis points of each pot, and where it goes.
+    pub fn get_fee(env: Env) -> FeeConfig {
+        fee_config(&env)
+    }
+
     /// Create a new circle. `members` are listed in payout order and must include the creator.
     pub fn create_circle(
         env: Env,
@@ -541,6 +589,7 @@ impl CircleContract {
             + 1;
         env.storage().instance().set(&DataKey::CircleCount, &id);
         bump_instance(&env);
+        let fee = fee_config(&env);
 
         let circle = CircleInfo {
             id,
@@ -562,6 +611,8 @@ impl CircleContract {
             shortfall_pool: 0,
             shortfall_received: 0,
             total_short: 0,
+            fee_bps: fee.fee_bps,
+            fee_to: fee.fee_to,
         };
         save_circle(&env, &circle);
 
@@ -723,8 +774,28 @@ impl CircleContract {
         rm.pot_short += shortfall;
         c.total_short += shortfall;
 
+        // 0. StackUp's payout fee. A failed fee transfer never blocks the circle: the fee is skipped.
+        let mut fee = gross * (c.fee_bps as i128) / BPS;
+        if fee > 0
+            && !matches!(
+                token::Client::new(&env, &c.token).try_transfer(
+                    &env.current_contract_address(),
+                    &c.fee_to,
+                    &fee
+                ),
+                Ok(Ok(()))
+            )
+        {
+            fee = 0;
+        }
+        let after_fee = gross - fee;
+
         // 1. The pot pays off the recipient's debt first, into the shortfall pool.
-        let settled = if rm.debt < gross { rm.debt } else { gross };
+        let settled = if rm.debt < after_fee {
+            rm.debt
+        } else {
+            after_fee
+        };
         if settled > 0 {
             rm.debt -= settled;
             c.shortfall_pool += settled;
@@ -739,7 +810,7 @@ impl CircleContract {
         }
         // 2. Then it refills their collateral to one contribution.
         let missing = c.contribution - rm.collateral_left;
-        let left = gross - settled;
+        let left = after_fee - settled;
         let refill = if missing < left { missing } else { left };
         if refill > 0 {
             rm.collateral_left += refill;
@@ -751,7 +822,7 @@ impl CircleContract {
             .publish(&env);
         }
         // 3. The recipient receives the rest.
-        let net = gross - settled - refill;
+        let net = after_fee - settled - refill;
         let held = net > 0 && !send_or_hold(&env, &c, &recipient, &mut rm, net);
         save_member(&env, circle_id, &recipient, &rm);
 
@@ -765,6 +836,7 @@ impl CircleContract {
             round: c.round,
             recipient: recipient.clone(),
             amount: gross,
+            fee,
             time: now,
             defaults,
             shortfall,
@@ -783,6 +855,7 @@ impl CircleContract {
             amount: net,
             pot: gross,
             shortfall,
+            fee,
         }
         .publish(&env);
 

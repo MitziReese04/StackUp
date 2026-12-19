@@ -23,9 +23,16 @@ struct Ctx<'a> {
     token: TokenClient<'a>,
     creator: Address,
     members: std::vec::Vec<Address>,
+    /// Receives StackUp's payout fee.
+    treasury: Address,
 }
 
+/// A contract with no payout fee: most tests check the circle rules on their own.
 fn setup(n: usize) -> Ctx<'static> {
+    setup_fee(n, 0)
+}
+
+fn setup_fee(n: usize, fee_bps: u32) -> Ctx<'static> {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(1_700_000_000);
@@ -35,7 +42,8 @@ fn setup(n: usize) -> Ctx<'static> {
     let token = TokenClient::new(&env, &sac.address());
     let minter = StellarAssetClient::new(&env, &sac.address());
 
-    let contract_id = env.register(CircleContract, ());
+    let treasury = Address::generate(&env);
+    let contract_id = env.register(CircleContract, (fee_bps, treasury.clone()));
     let client = CircleContractClient::new(&env, &contract_id);
 
     let mut members = std::vec::Vec::new();
@@ -52,6 +60,7 @@ fn setup(n: usize) -> Ctx<'static> {
         token,
         creator,
         members,
+        treasury,
     }
 }
 
@@ -1114,4 +1123,85 @@ fn claim_held_needs_the_members_signature() {
     );
     ctx.env.set_auths(&[]);
     assert!(ctx.client.try_claim_held(&id, &ctx.members[0]).is_err());
+}
+
+// ---------------------------------------------------------------- StackUp's payout fee
+
+#[test]
+fn payout_fee_goes_to_the_treasury() {
+    let ctx = setup_fee(4, 50); // 0.5%
+    let id = create_and_join(&ctx);
+    let c = ctx.client.get_circle(&id);
+    assert_eq!(c.fee_bps, 50);
+    assert_eq!(c.fee_to, ctx.treasury);
+    assert_eq!(ctx.client.get_fee().fee_bps, 50);
+
+    let pot = 4 * CONTRIBUTION; // 200 USDC
+    let fee = pot / 200; // 1 USDC
+    let before = ctx.token.balance(&ctx.members[0]);
+    pay_round_except(&ctx, id, &[]);
+    ctx.client.payout(&id);
+
+    let p = ctx.client.get_payouts(&id).get_unchecked(0);
+    assert_eq!(p.amount, pot);
+    assert_eq!(p.fee, fee);
+    assert_eq!(p.net, pot - fee);
+    assert_eq!(p.shortfall, 0, "the fee is not a shortfall");
+    assert_eq!(ctx.token.balance(&ctx.treasury), fee);
+    assert_eq!(ctx.token.balance(&ctx.members[0]), before - CONTRIBUTION + pot - fee);
+    assert_conserved(&ctx, id);
+}
+
+#[test]
+fn payout_fee_is_taken_before_debt_and_refill() {
+    let ctx = setup_fee(3, 100); // 1%
+    let id = create_and_join(&ctx);
+    // Round 1: member 2 misses (collateral covers it). Round 2: member 2 misses again (debt).
+    pay_round_except(&ctx, id, &[2]);
+    close_round(&ctx, id);
+    pay_round_except(&ctx, id, &[2]);
+    close_round(&ctx, id);
+    assert_eq!(ctx.client.get_member(&id, &ctx.members[2]).debt, CONTRIBUTION);
+
+    // Round 3: member 2's own pot. The fee comes off first, then the debt, then the refill.
+    pay_round_except(&ctx, id, &[]);
+    ctx.client.payout(&id);
+    let p = ctx.client.get_payouts(&id).get_unchecked(2);
+    let fee = p.amount / 100;
+    assert_eq!(p.fee, fee);
+    assert_eq!(p.debt_settled, CONTRIBUTION);
+    assert_eq!(p.refilled, CONTRIBUTION);
+    assert_eq!(p.net, p.amount - fee - CONTRIBUTION - CONTRIBUTION);
+    let fees: i128 = ctx.client.get_payouts(&id).iter().map(|r| r.fee).sum();
+    assert_eq!(ctx.token.balance(&ctx.treasury), fees);
+    assert_conserved(&ctx, id);
+}
+
+#[test]
+#[should_panic]
+fn payout_fee_above_one_percent_is_rejected_at_deploy() {
+    setup_fee(3, MAX_FEE_BPS + 1);
+}
+
+#[test]
+fn failed_fee_transfer_never_blocks_the_payout() {
+    let mut ctx = setup_fee(3, 100);
+    let admin = Address::generate(&ctx.env);
+    let sac = ctx.env.register_stellar_asset_contract_v2(admin);
+    sac.issuer().set_flag(IssuerFlags::RevocableFlag);
+    let asset = StellarAssetClient::new(&ctx.env, &sac.address());
+    for m in ctx.members.iter() {
+        asset.mint(m, &START_BALANCE);
+    }
+    ctx.token = TokenClient::new(&ctx.env, &sac.address());
+    let id = create_and_join(&ctx);
+
+    asset.set_authorized(&ctx.treasury, &false);
+    pay_round_except(&ctx, id, &[]);
+    ctx.client.payout(&id);
+    let p = ctx.client.get_payouts(&id).get_unchecked(0);
+    assert_eq!(p.fee, 0);
+    assert_eq!(p.net, p.amount);
+    assert_eq!(ctx.token.balance(&ctx.treasury), 0);
+    assert_conserved(&ctx, id);
 }

@@ -32,7 +32,7 @@ interface Scene {
 const SCENES: Scene[] = [
   {
     title: "Four friends, one pot",
-    text: `You're starting a paluwagan with Ramon, Liza and Jojo. Everyone pays ${CONTRIBUTION} USDC each round, and one person takes the ${FULL_POT} USDC pot. You're third in line. To join, each of you locks ${CONTRIBUTION} USDC as collateral.`,
+    text: `You're starting a paluwagan with Ramon, Liza and Jojo. Everyone pays ${CONTRIBUTION} USDC each round, and one person takes the ${FULL_POT} USDC pot. You're third in line. To join, each of you locks ${CONTRIBUTION} USDC as collateral. (To keep the numbers simple, this game leaves out StackUp's 0.5% payout fee.)`,
     button: `Lock ${CONTRIBUTION} USDC and start`,
     rounds: 0,
     paid: "none",

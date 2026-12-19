@@ -70,7 +70,7 @@ export const circleActions = {
             r.net === r.amount && r.shortfall === BigInt(0)
               ? `Pot for ${recipientName}`
               : `${r.held ? "Set aside for" : "Received by"} ${recipientName} · ${payoutBreakdown(
-                  { gross: r.amount, shortfall: r.shortfall, debtSettled: r.debt_settled, refilled: r.refilled, net: r.net },
+                  { gross: r.amount, shortfall: r.shortfall, fee: r.fee, debtSettled: r.debt_settled, refilled: r.refilled, net: r.net },
                   fmt,
                 )}`,
         },

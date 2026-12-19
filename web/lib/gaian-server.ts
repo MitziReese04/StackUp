@@ -1,12 +1,14 @@
 import "server-only";
 import { createHmac, randomUUID } from "node:crypto";
 import { Asset, BASE_FEE, Horizon, Memo, Operation, rpc, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
-import type { GaianAccount, GaianOrder, GaianQuote, OrderStatus, SampleQr, SourceAsset } from "./gaian";
+import { STACKUP_SPEND_FEE_PCT, type GaianAccount, type GaianOrder, type GaianQuote, type OrderStatus, type SampleQr, type SourceAsset } from "./gaian";
 
 // ------------------------------------------------------------------ configuration
 
 export const GAIAN_MODE: "mock" | "live" = process.env.GAIAN_MODE === "live" ? "live" : "mock";
 const SETTLEMENT = process.env.NEXT_PUBLIC_GAIAN_SETTLEMENT_ADDRESS ?? "";
+/** StackUp's treasury: receives the Spend fee (mock mode) as a second payment in the user's transaction. */
+const TREASURY = process.env.NEXT_PUBLIC_TREASURY_ADDRESS ?? "";
 const RPC_URL = process.env.NEXT_PUBLIC_RPC_URL ?? "https://soroban-testnet.stellar.org";
 const HORIZON_URL = process.env.NEXT_PUBLIC_HORIZON_URL ?? "https://horizon-testnet.stellar.org";
 const NETWORK_PASSPHRASE = process.env.NEXT_PUBLIC_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015";
@@ -166,13 +168,16 @@ interface ExpectedPayment {
   memo: string;
   sourceAsset: SourceAsset;
   expiresAt: number; // ms
+  /** Mock mode only: StackUp's fee, which must be the second (and last) operation, to the treasury. */
+  stackupFee?: string;
 }
 
 /**
  * Checks an unsigned payment XDR before the user is asked to sign it: it must pay exactly the
  * order (destination, asset, amount, memo) from the user's account, expire with the order, and be
  * built against the user's *testnet* account (its sequence number is the testnet sequence + 1).
- * Returns the XLM sendMax for path payments.
+ * When `stackupFee` is set (mock mode), a second payment of exactly that amount of the same asset to
+ * StackUp's treasury is required, and nothing else. Returns the XLM sendMax for path payments.
  */
 async function checkPaymentXdr(xdr: string, e: ExpectedPayment): Promise<{ sendMax?: string }> {
   let tx: Transaction;
@@ -185,7 +190,24 @@ async function checkPaymentXdr(xdr: string, e: ExpectedPayment): Promise<{ sendM
   }
   const bad = (why: string) => new HttpError(502, `Payment disabled: Gaian's transaction ${why}.`);
   if (tx.source !== e.wallet) throw bad("isn't from your account");
-  if (tx.operations.length !== 1) throw bad("has unexpected operations");
+  const withFee = Boolean(e.stackupFee && Number(e.stackupFee) > 0);
+  if (tx.operations.length !== (withFee ? 2 : 1)) throw bad("has unexpected operations");
+  if (withFee) {
+    const feeOp = tx.operations[1];
+    const [fc, fi] = e.asset.split(":");
+    if (
+      feeOp.type !== "payment" ||
+      feeOp.source ||
+      !TREASURY ||
+      feeOp.destination !== TREASURY ||
+      feeOp.asset.isNative() ||
+      feeOp.asset.getCode() !== fc ||
+      feeOp.asset.getIssuer() !== fi ||
+      stroops(feeOp.amount) !== stroops(e.stackupFee!)
+    ) {
+      throw bad("has an unexpected StackUp fee payment");
+    }
+  }
   const memo = tx.memo.value === null || tx.memo.value === undefined ? "" : typeof tx.memo.value === "string" ? tx.memo.value : Buffer.from(tx.memo.value as Uint8Array).toString("utf8");
   if (tx.memo.type !== "text" || memo !== e.memo) throw bad("has the wrong memo");
   const maxTime = Number(tx.timeBounds?.maxTime ?? 0);
@@ -226,6 +248,10 @@ const MOCK_ORDER_TTL_MS = 120_000;
 
 interface StoredQuote extends GaianQuote {
   walletAddress: string;
+  /** What goes to the settlement account; totalInToken minus StackUp's fee. */
+  settlementInToken: string;
+  /** StackUp's fee, to the treasury ("0" when the treasury isn't configured). */
+  stackupFeeInToken: string;
 }
 interface StoredOrder extends GaianOrder {
   quote: StoredQuote;
@@ -255,13 +281,17 @@ function mockQuote(args: { qrString: string; fiatAmount: number; walletAddress: 
   if (!(args.fiatAmount > 0)) throw new HttpError(400, "Enter an amount to pay.");
   const rate = RATES[bank.currency];
   const fee = bank.currency === "VND" ? 5_000 : 15; // bank processing fee, in fiat
-  const tokens = (args.fiatAmount + fee) / rate;
+  const settle = Math.ceil(((args.fiatAmount + fee) / rate) * 1e7); // stroops to the settlement account
+  const ours = TREASURY ? Math.ceil((settle * STACKUP_SPEND_FEE_PCT) / 100) : 0; // StackUp's fee, stroops
   const quote: StoredQuote = {
     quoteId: `q_${randomUUID()}`,
     fiatAmount: args.fiatAmount,
     fiatCurrency: bank.currency,
-    totalInToken: (Math.ceil(tokens * 1e7) / 1e7).toFixed(7),
+    totalInToken: ((settle + ours) / 1e7).toFixed(7),
+    settlementInToken: (settle / 1e7).toFixed(7),
+    stackupFeeInToken: (ours / 1e7).toFixed(7),
     feeLabel: `${fiatLabel(fee, bank.currency)} bank fee`,
+    stackupFeeLabel: ours ? `${STACKUP_SPEND_FEE_PCT}% · ${(ours / 1e7).toFixed(2)} USDC` : null,
     rate,
     expiresAt: Date.now() + MOCK_QUOTE_TTL_MS,
     bank: { name: bank.name, accountName: bank.accountName, accountNumberMasked: mask(bank.accountNumber) },
@@ -269,8 +299,10 @@ function mockQuote(args: { qrString: string; fiatAmount: number; walletAddress: 
     walletAddress: args.walletAddress,
   };
   store.quotes.set(quote.quoteId, quote);
-  const { walletAddress: _w, ...pub } = quote;
+  const { walletAddress: _w, settlementInToken: _s, stackupFeeInToken: _f, ...pub } = quote;
   void _w;
+  void _s;
+  void _f;
   return pub;
 }
 
@@ -286,7 +318,11 @@ function publicOrder(o: StoredOrder): GaianOrder {
   };
 }
 
-/** Mock order: an unsigned classic payment of our test USDC to the mock settlement account, with a memo — the same shape Gaian returns. */
+/**
+ * Mock order: an unsigned classic payment of our test USDC to the mock settlement account, with a
+ * memo (the same shape Gaian returns), plus StackUp's fee as a second payment to the treasury.
+ * Both are in one transaction, so the fee is paid only if the payment is.
+ */
 async function mockPlaceOrder(args: { quoteId: string; walletAddress: string; sourceAsset: SourceAsset }): Promise<GaianOrder> {
   const q = store.quotes.get(args.quoteId);
   if (!q) throw new HttpError(404, "Quote not found. Please get a new quote.");
@@ -301,8 +337,12 @@ async function mockPlaceOrder(args: { quoteId: string; walletAddress: string; so
   const orderId = `o_${randomUUID()}`;
   const memo = orderId.replace(/-/g, "").slice(2, 14);
   const expiresAt = Date.now() + MOCK_ORDER_TTL_MS;
-  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE })
-    .addOperation(Operation.payment({ destination: SETTLEMENT, asset: new Asset(MOCK_TOKEN_CODE, MOCK_TOKEN_ISSUER), amount: q.totalInToken }))
+  const asset = new Asset(MOCK_TOKEN_CODE, MOCK_TOKEN_ISSUER);
+  const builder = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: NETWORK_PASSPHRASE }).addOperation(
+    Operation.payment({ destination: SETTLEMENT, asset, amount: q.settlementInToken }),
+  );
+  if (Number(q.stackupFeeInToken) > 0) builder.addOperation(Operation.payment({ destination: TREASURY, asset, amount: q.stackupFeeInToken }));
+  const tx = builder
     .addMemo(Memo.text(memo))
     .setTimebounds(0, Math.floor(expiresAt / 1000))
     .build();
@@ -314,7 +354,7 @@ async function mockPlaceOrder(args: { quoteId: string; walletAddress: string; so
       xdr: tx.toXDR(),
       depositAddress: SETTLEMENT,
       asset: `${MOCK_TOKEN_CODE}:${MOCK_TOKEN_ISSUER}`,
-      amount: q.totalInToken,
+      amount: q.settlementInToken,
       memo,
       sourceAsset: "USDC",
       expiresAt,
@@ -501,13 +541,16 @@ async function liveQuote(args: { qrString: string; fiatAmount: number; walletAdd
   });
   const info = (q.qrInfo ?? {}) as Loose;
   const detail = (info.detailedQrInfo ?? {}) as Loose;
-  const feeUsd = ["protocolFeeUsd", "minimumFeeUsd", "tenantFeeUsd"].reduce((s, k) => s + num(q[k]), 0);
+  // Gaian's own fees, and the tenant fee: StackUp's partner share, set in Gaian's partner dashboard.
+  const feeUsd = ["protocolFeeUsd", "minimumFeeUsd"].reduce((s, k) => s + num(q[k]), 0);
+  const tenantUsd = num(q.tenantFeeUsd);
   return {
     quoteId: str(q.quoteId),
     fiatAmount: num(q.fiatAmount),
     fiatCurrency: str(q.fiatCurrency),
     totalInToken: str(q.settlementAmount),
-    feeLabel: `$${feeUsd.toFixed(2)} Gaian fee`,
+    feeLabel: `${feeUsd.toFixed(2)} Gaian fee`,
+    stackupFeeLabel: tenantUsd > 0 ? `${tenantUsd.toFixed(2)} (partner fee via Gaian)` : null,
     rate: num(q.exchangeRate),
     expiresAt: q.expiresAt ? new Date(str(q.expiresAt)).getTime() : Date.now() + 120_000,
     bank: {
@@ -606,7 +649,8 @@ export async function getQuote(args: { qrString: string; fiatAmount: number; wal
 export async function placeOrder(args: { quoteId: string; walletAddress: string; sourceAsset: SourceAsset }): Promise<GaianOrder> {
   if (GAIAN_MODE === "live") return livePlaceOrder(args);
   const order = await mockPlaceOrder(args);
-  await checkPaymentXdr(order.payment!.xdr, { ...order.payment!, wallet: args.walletAddress });
+  const stackupFee = store.orders.get(order.orderId)?.quote.stackupFeeInToken;
+  await checkPaymentXdr(order.payment!.xdr, { ...order.payment!, wallet: args.walletAddress, stackupFee });
   return order;
 }
 

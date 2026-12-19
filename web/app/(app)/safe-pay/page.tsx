@@ -19,6 +19,7 @@ import {
   cleanMilestone,
   cleanPayeeName,
   feeOf,
+  stackupFeeOf,
   isPurpose,
   MILESTONE_MAX,
   PAYEE_NAME_MAX,
@@ -95,7 +96,7 @@ function SafePay() {
       ) : (
         <>
           {!isSchool && o && (
-            <NewPayment key={me.address} me={me} school={o.payee} disabled={down} fromVault={vault} initialPurpose={isPurpose(purpose) ? purpose : "tuition"} />
+            <NewPayment key={me.address} me={me} school={o.payee} feePct={o.stackupFeePct} disabled={down} fromVault={vault} initialPurpose={isPurpose(purpose) ? purpose : "tuition"} />
           )}
           <EscrowList me={me} escrows={o?.escrows ?? []} isSchool={isSchool} disabled={down} />
         </>
@@ -107,12 +108,15 @@ function SafePay() {
 function NewPayment({
   me,
   school,
+  feePct,
   disabled,
   fromVault,
   initialPurpose,
 }: {
   me: Me;
   school: { name: string; address: string };
+  /** StackUp's fee on new escrows (0 when the server has no treasury configured). */
+  feePct: number;
   disabled: boolean;
   fromVault: string | null;
   initialPurpose: PurposeId;
@@ -173,6 +177,7 @@ function NewPayment({
   const short = validAmount && wallet.data ? Math.max(0, n - wallet.data.usdc) : 0;
   const swap = useQuery({ queryKey: ["xlm-for", short.toFixed(2)], queryFn: () => xlmFor(short), enabled: short > 0, staleTime: 20_000 });
   const fee = validAmount ? feeOf(n) : 0;
+  const stackupFee = validAmount ? stackupFeeOf(n, feePct) : 0;
 
   const choose = (id: PurposeId) => {
     setPurpose(id);
@@ -292,11 +297,18 @@ function NewPayment({
         <Row
           k={`Trustless Work fee (${TW_FEE_PCT}%, on release)`}
           v={`−${validAmount ? fmt(fee, 7) : "—"} USDC`}
-          hint="Trustless Work's protocol fee, charged on testnet too. StackUp adds no fee."
+          hint="Trustless Work's protocol fee, charged on testnet too."
         />
+        {feePct > 0 && (
+          <Row
+            k={`StackUp fee (${feePct}%, on release)`}
+            v={`−${validAmount ? fmt(stackupFee, 7) : "—"} USDC`}
+            hint="StackUp's platform fee, written into the escrow when it's created and paid to StackUp's treasury on release."
+          />
+        )}
         <div className="flex items-baseline justify-between border-t border-line pt-2">
           <dt className="font-sans font-semibold text-ink">{payee.name} receives</dt>
-          <dd className="font-semibold">{validAmount ? fmt(n - fee, 7) : "—"} USDC</dd>
+          <dd className="font-semibold">{validAmount ? fmt(n - fee - stackupFee, 7) : "—"} USDC</dd>
         </div>
       </dl>
       <p className="text-small text-muted">
@@ -438,7 +450,7 @@ function EscrowCard({ e, me, disabled }: { e: SafePayEscrow; me: Me; disabled: b
               await step(h, { action: "release", contractId: e.contractId });
             },
             successTitle: "Payment released",
-            successText: `${payeeName} received ${fmt(e.payeeGets, 7)} USDC; Trustless Work kept its ${TW_FEE_PCT}% fee (${fmt(e.fee, 7)} USDC).`,
+            successText: `${payeeName} received ${fmt(e.payeeGets, 7)} USDC. Fees: ${fmt(e.fee, 7)} USDC to Trustless Work (${TW_FEE_PCT}%)${Number(e.stackupFee) > 0 ? ` and ${fmt(e.stackupFee, 7)} USDC to StackUp (${e.stackupFeePct}%)` : ""}.`,
             onSuccess: done,
           })
         }
@@ -483,7 +495,7 @@ function EscrowCard({ e, me, disabled }: { e: SafePayEscrow; me: Me; disabled: b
             ? `Waiting for ${payer} to release it.`
             : `${payeeName} confirmed: ${ms}. Release the payment when you're happy.`
           : e.status === "released"
-            ? `Paid: ${fmt(e.payeeGets, 7)} USDC to ${payeeName} · ${fmt(e.fee, 7)} USDC Trustless Work fee (${TW_FEE_PCT}%).`
+            ? `Paid: ${fmt(e.payeeGets, 7)} USDC to ${payeeName} · ${fmt(e.fee, 7)} USDC Trustless Work fee (${TW_FEE_PCT}%)${Number(e.stackupFee) > 0 ? ` · ${fmt(e.stackupFee, 7)} USDC StackUp fee (${e.stackupFeePct}%)` : ""}.`
             : "In dispute: StackUp's admin resolves it.";
 
   return (

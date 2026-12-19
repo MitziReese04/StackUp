@@ -370,6 +370,12 @@ function QuoteCard({
           <dt className="font-sans text-ink-2">Fees</dt>
           <dd>{quote.feeLabel}</dd>
         </div>
+        {quote.stackupFeeLabel && (
+          <div className="flex justify-between">
+            <dt className="font-sans text-ink-2">StackUp fee</dt>
+            <dd>{quote.stackupFeeLabel}</dd>
+          </div>
+        )}
         <div className="flex items-baseline justify-between border-t border-line pt-2">
           <dt className="font-sans font-semibold text-ink">Total</dt>
           <dd>
