@@ -154,8 +154,9 @@ export function SpendPreview() {
       <dl className="mt-4 space-y-2 text-small">
         {[
           ["Rate", "1 USDC = ₱58.40"],
-          ["Fee", "₱15.00"],
-          ["You pay", "25.94 USDC"],
+          ["Gaian fee", "₱15.00"],
+          ["StackUp fee", "0.13 USDC"],
+          ["You pay", "26.07 USDC"],
         ].map(([k, v]) => (
           <div key={k} className="flex justify-between">
             <dt className="text-ink-2">{k}</dt>

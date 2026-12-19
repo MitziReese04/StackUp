@@ -78,7 +78,7 @@ const CAST: { id: PersonaId; name: string; city: string; flag: string; story: st
 const STACK = [
   {
     name: "Stellar",
-    text: "Moves dollars across borders in about 5 seconds for a fraction of a cent.",
+    text: "Moves dollars across borders in about 5 seconds, with network fees of a fraction of a cent.",
     href: "https://stellar.org",
   },
   {

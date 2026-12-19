@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 
 const HIGHLIGHTS = [
   { icon: Timer, text: "Settles in ~5 seconds" },
-  { icon: Coins, text: "Fees under a cent" },
+  { icon: Coins, text: "Flat 0.5% fee, shown upfront" },
   { icon: KeyRound, text: "No admin can touch funds" },
   { icon: Globe, text: "Members in any country" },
 ];
